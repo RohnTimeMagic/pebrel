@@ -1,6 +1,24 @@
-//! Shared tab names, task details and identity for sidebar and top tabs.
+//! Shared tab names, task details and identity.
 
 use super::*;
+
+/// 顶部标签行的高度。标准密度沿用旧壳 34px；紧凑密度落到最小命中高度。
+pub(super) fn tab_row_height(density: pebrel_settings::DensityName) -> f32 {
+    match density {
+        pebrel_settings::DensityName::Standard => 34.0,
+        pebrel_settings::DensityName::Compact => {
+            crate::display::ui::tokens::control::MIN_HIT_TARGET
+        },
+    }
+}
+
+pub(super) fn tab_row_gap(density: pebrel_settings::DensityName) -> f32 {
+    use crate::display::ui::tokens::space;
+    match density {
+        pebrel_settings::DensityName::Standard => space::XS,
+        pebrel_settings::DensityName::Compact => space::XXS,
+    }
+}
 
 /// 标签元数据：用户名字、色标沿用 session v4；运行时身份只随活体标签移动，
 /// 不写入 session，避免重启后的请求命中新标签。
@@ -24,9 +42,6 @@ pub(super) struct TabMeta {
     pub(super) launch: Option<crate::session::LaunchSession>,
     /// 后台 tab 响过 BEL（旧壳 `has_bell`）。激活即清。
     pub(super) has_bell: bool,
-    pub(super) sidebar_created: Option<std::time::Instant>,
-    pub(super) sidebar_selected: Option<std::time::Instant>,
-    pub(super) sidebar_divider: bool,
 }
 
 /// 两种 tab 布局共用的只读展示数据。状态与动作仍由 `NebulaWorkspace`
@@ -138,9 +153,8 @@ impl gpui::RenderOnce for TabIconSlot {
 }
 
 impl NebulaWorkspace {
-    /// 完整标签文本。**不在这里截断**：可见宽度是布局问题，字符数上限会在
-    /// 窄侧栏下漏出、在宽侧栏下白扔字符。截断由 `render_sidebar` 按实测
-    /// cell 宽换算成列数后交给旧壳的 `truncate_tab_label`（带省略号）。
+    /// 完整标签文本。**不在这里截断**：可见宽度是布局问题，截断由标签条
+    /// 自己按可用宽度处理。
     pub(super) fn tab_title(&self, ix: usize, cx: &App) -> SharedString {
         if let Some(custom) = self.meta(ix).custom_name {
             return custom.into();
@@ -179,10 +193,9 @@ impl NebulaWorkspace {
             WorkspaceTab::Terminal { panes, .. } => panes.len(),
             _ => 0,
         };
-        // 事件 vs 状态的唯一裁定处（侧栏与顶栏共用这份 presentation），规则与
-        // 理由见 [`sidebar::resting_activity`]。
+        // 事件 vs 状态的唯一裁定处，规则与理由见 [`tab_status::resting_activity`]。
         let meta = self.meta(ix);
-        let activity = sidebar::resting_activity(
+        let activity = tab_status::resting_activity(
             view.map_or(SidebarActivity::Idle, TerminalView::sidebar_activity),
             active,
             meta.has_bell,

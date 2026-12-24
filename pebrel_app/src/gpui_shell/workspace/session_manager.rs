@@ -11,33 +11,12 @@ use crate::ssh_profiles::{SshFolder, SshProfiles};
 use gpui::{ClickEvent, FocusHandle};
 use gpui_component::scroll::Scrollbar;
 
-pub(super) const DEFAULT_WIDTH: f32 = 240.0;
-const MIN_WIDTH: f32 = 176.0;
-const MAX_WIDTH: f32 = 420.0;
+pub(super) const DEFAULT_WIDTH: f32 = pebrel_settings::DEFAULT_SIDEBAR_WIDTH;
 const MIN_VISIBLE_VIEWPORT: f32 = 640.0;
 const HEADER_HEIGHT: f32 = 40.0;
 const SEARCH_HEIGHT: f32 = 32.0;
 const ROW_HEIGHT: f32 = 32.0;
 const EMPTY_HEIGHT: f32 = 96.0;
-const RESIZE_HANDLE_WIDTH: f32 = 6.0;
-
-fn maximum_width_for_viewport(viewport: f32) -> f32 {
-    ((viewport * 3.0) / 10.0).max(MIN_WIDTH).min(MAX_WIDTH)
-}
-
-pub(super) fn width_for_viewport(preferred: f32, viewport: f32) -> f32 {
-    if viewport < MIN_VISIBLE_VIEWPORT {
-        return 0.0;
-    }
-    let maximum = maximum_width_for_viewport(viewport);
-    preferred.clamp(MIN_WIDTH.min(maximum), maximum)
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(super) struct SessionManagerResize {
-    start_x: f32,
-    start_width: f32,
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum SessionRow {
@@ -63,9 +42,6 @@ pub(super) enum SessionRow {
 }
 
 pub(super) struct SessionManagerState {
-    pub open: bool,
-    pub width: f32,
-    pub resizing: Option<SessionManagerResize>,
     pub focus: FocusHandle,
     pub search: Entity<InputState>,
     pub scroll: gpui::ListState,
@@ -96,9 +72,6 @@ impl SessionManagerState {
         let labels = lists.profiles.labels();
         let icons = lists.profiles.icons();
         let mut state = Self {
-            open: true,
-            width: DEFAULT_WIDTH,
-            resizing: None,
             focus: cx.focus_handle(),
             search,
             scroll: gpui::ListState::new(0, gpui::ListAlignment::Top, px(240.0)),
@@ -275,39 +248,42 @@ fn push_folder_rows(
 
 impl NebulaWorkspace {
     pub(super) fn effective_session_manager_width(&self, window: &Window) -> f32 {
-        width_for_viewport(
-            self.session_manager.width,
-            f32::from(window.viewport_size().width),
-        )
+        self.effective_sidebar_width(window)
     }
 
     pub(super) fn visible_session_manager_width(&self, window: &Window, cx: &App) -> f32 {
-        if self.session_manager.open && !self.settings_open && !self.reader_focus_active(cx) {
-            self.effective_session_manager_width(window)
+        if self.sidebar_visible(window, cx) {
+            self.effective_sidebar_width(window)
         } else {
             0.0
         }
     }
 
-    pub(super) fn toggle_session_manager(&mut self, cx: &mut Context<Self>) {
-        self.session_manager.open = !self.session_manager.open;
-        self.session_manager.resizing = None;
-        if self.session_manager.open {
-            let query = self.session_manager.search.read(cx).value().to_string();
-            let lists = crate::gpui_shell::ssh_hosts::SshHostLists::load();
-            self.session_manager.replace_lists(lists, &query);
+    /// The left rail is visible unless collapsed, settings open, reader focus active,
+    /// or the viewport is too narrow to preserve terminal space.
+    pub(super) fn sidebar_visible(&self, window: &Window, cx: &App) -> bool {
+        !self.sidebar_collapsed
+            && !self.settings_open
+            && !self.reader_focus_active(cx)
+            && f32::from(window.viewport_size().width) >= MIN_VISIBLE_VIEWPORT
+    }
+
+    pub(super) fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
+        self.sidebar_collapsed = !self.sidebar_collapsed;
+        self.sidebar_resizing = None;
+        self.sidebar_fold_armed = !tab_reveal_instant(cx);
+        if !self.sidebar_collapsed {
+            self.refresh_session_manager(cx);
         }
         cx.notify();
     }
 
     pub(super) fn close_session_manager(&mut self, cx: &mut Context<Self>) {
-        self.session_manager.open = false;
-        self.session_manager.resizing = None;
-        cx.notify();
+        self.toggle_sidebar(cx);
     }
 
     pub(super) fn refresh_session_manager(&mut self, cx: &mut Context<Self>) {
-        if !self.session_manager.open {
+        if self.sidebar_collapsed {
             return;
         }
         let query = self.session_manager.search.read(cx).value().to_string();
@@ -346,8 +322,8 @@ impl NebulaWorkspace {
         cx: &mut Context<Self>,
     ) -> Button {
         let language = crate::gpui_shell::config::ui_language(cx);
-        let label = language.text(Message::HostsSessionManager);
-        let open = self.session_manager.open;
+        let label = language.text(Message::ChromeToggleSidebar);
+        let open = !self.sidebar_collapsed;
         toolbar_button("toggle-session-manager", IconName::Folder, disabled)
             .debug_selector(|| "toggle-session-manager".into())
             .toggled(open)
@@ -355,8 +331,33 @@ impl NebulaWorkspace {
             .aria_label(label)
             .tooltip(label)
             .on_click(cx.listener(|this, _, _, cx| {
-                this.toggle_session_manager(cx);
+                this.toggle_sidebar(cx);
             }))
+    }
+
+    fn sidebar_fold_widths(&self, window: &Window, cx: &App) -> Option<(f32, f32)> {
+        if cx.reduce_motion() || tab_reveal_instant(cx) || !self.sidebar_fold_armed {
+            return None;
+        }
+        let width =
+            self.sidebar_closing_width.unwrap_or_else(|| self.effective_sidebar_width(window));
+        Some(if self.sidebar_collapsed { (width, 0.0) } else { (0.0, width) })
+    }
+
+    fn animate_sidebar_width(
+        &self,
+        element: gpui::Div,
+        id: &'static str,
+        (from, to): (f32, f32),
+        apply_width: impl Fn(gpui::Div, f32) -> gpui::Div + 'static,
+    ) -> gpui::AnyElement {
+        element
+            .with_animation(
+                (id, self.sidebar_collapsed as usize),
+                Animation::new(Duration::from_millis(240)).with_easing(ease_out_quint()),
+                move |element, t| apply_width(element, from + (to - from) * t),
+            )
+            .into_any_element()
     }
 
     pub(super) fn render_session_manager_slot(
@@ -364,10 +365,7 @@ impl NebulaWorkspace {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
-        if !self.session_manager.open {
-            return div().into_any_element();
-        }
-        let width = self.effective_session_manager_width(window);
+        let width = self.visible_session_manager_width(window, cx);
         if width <= 0.0 {
             return div().into_any_element();
         }
@@ -385,7 +383,6 @@ impl NebulaWorkspace {
         let header = self.render_session_manager_header(cx);
         let search = self.render_session_manager_search(window, cx);
         let body = self.render_session_manager_body(cx);
-        let resize_handle = self.render_session_manager_resize_handle(cx);
         v_flex()
             .id("session-manager-panel")
             .debug_selector(|| "session-manager-panel".into())
@@ -399,16 +396,6 @@ impl NebulaWorkspace {
             .child(header)
             .child(search)
             .child(body)
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .bottom_0()
-                    .right_0()
-                    .w(px(1.0))
-                    .bg(crate::gpui_shell::theme::settings_hairline(cx)),
-            )
-            .child(resize_handle)
             .into_any_element()
     }
 
@@ -802,111 +789,6 @@ impl NebulaWorkspace {
             .text_color(cx.theme().muted_foreground)
             .child(language.text(message))
             .into_any_element()
-    }
-
-    fn render_session_manager_resize_handle(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
-        let resizing = self.session_manager.resizing.is_some();
-        let ring = cx.theme().ring;
-        div()
-            .id("session-manager-resize")
-            .debug_selector(|| "session-manager-resize".into())
-            .absolute()
-            .top_0()
-            .bottom_0()
-            .right(px(0.0))
-            .w(px(RESIZE_HANDLE_WIDTH))
-            .occlude()
-            .cursor_col_resize()
-            .group("session-manager-divider")
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .bottom_0()
-                    .right(px(0.0))
-                    .w(px(1.0))
-                    .bg(if resizing {
-                        ring
-                    } else {
-                        crate::gpui_shell::theme::settings_hairline(cx)
-                    })
-                    .group_hover("session-manager-divider", |line| line.bg(ring)),
-            )
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, event: &MouseDownEvent, _, cx| {
-                    gpui_component::GlobalState::suppress_text_selection(cx);
-                    this.session_manager.resizing = Some(SessionManagerResize {
-                        start_x: f32::from(event.position.x),
-                        start_width: this.session_manager.width,
-                    });
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            )
-            .into_any_element()
-    }
-
-    pub(super) fn update_session_manager_resize(
-        &mut self,
-        event: &gpui::MouseMoveEvent,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(drag) = self.session_manager.resizing else { return };
-        if !window.is_window_active() {
-            self.cancel_session_manager_resize(cx);
-            return;
-        }
-        if event.pressed_button != Some(MouseButton::Left) {
-            return;
-        }
-        let viewport = f32::from(window.viewport_size().width);
-        let raw = drag.start_width + f32::from(event.position.x) - drag.start_x;
-        let maximum = maximum_width_for_viewport(viewport);
-        self.session_manager.width = raw.clamp(MIN_WIDTH, maximum);
-        cx.notify();
-    }
-
-    pub(super) fn finish_session_manager_resize(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.session_manager.resizing.take().is_none() {
-            return false;
-        }
-        cx.notify();
-        true
-    }
-
-    pub(super) fn cancel_session_manager_resize(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(drag) = self.session_manager.resizing.take() else { return false };
-        self.session_manager.width = drag.start_width;
-        cx.notify();
-        true
-    }
-
-    pub(super) fn render_session_manager_resize_overlay(
-        &self,
-        cx: &mut Context<Self>,
-    ) -> Option<gpui::AnyElement> {
-        self.session_manager.resizing.map(|_| {
-            div()
-                .id("session-manager-resize-overlay")
-                .absolute()
-                .inset_0()
-                .occlude()
-                .cursor_col_resize()
-                .on_mouse_move(cx.listener(|this, event, window, cx| {
-                    this.update_session_manager_resize(event, window, cx);
-                    cx.stop_propagation();
-                }))
-                .on_mouse_up(
-                    MouseButton::Left,
-                    cx.listener(|this, _, _, cx| {
-                        this.finish_session_manager_resize(cx);
-                        cx.stop_propagation();
-                    }),
-                )
-                .into_any_element()
-        })
     }
 
     fn toggle_session_manager_root(&mut self, window: &mut Window, cx: &mut Context<Self>) {

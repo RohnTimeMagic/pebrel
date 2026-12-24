@@ -7,7 +7,6 @@ use pebrel_split::{SplitNav, SplitTree};
 
 use super::{
     NebulaWorkspace, TAB_DRAG_THRESHOLD, WorkspaceTab,
-    sidebar_groups::{SidebarTabRow, SidebarTabRows},
     windowing::{self, CrossWindowDropDestination, CrossWindowTabDrag},
 };
 
@@ -123,7 +122,6 @@ impl NebulaWorkspace {
         self.tab_drag.is_some()
             || self.sidebar_resizing.is_some()
             || self.details_panel_resizing()
-            || self.session_manager.resizing.is_some()
     }
 
     /// 窗口级裸释放/移动监听（canvas 作为 paint 钩子注册 `Window::on_mouse_event`）：
@@ -160,7 +158,6 @@ impl NebulaWorkspace {
                     workspace.update(cx, |this, cx| {
                         this.update_left_sidebar_resize(event, window, cx);
                         this.update_details_panel_resize(event, window, cx);
-                        this.update_session_manager_resize(event, window, cx);
                         this.update_tab_drag(event, window, cx);
                     });
                 });
@@ -175,7 +172,6 @@ impl NebulaWorkspace {
                     workspace.update(cx, |this, cx| {
                         if this.finish_left_sidebar_resize(cx)
                             | this.finish_details_panel_resize(cx)
-                            | this.finish_session_manager_resize(cx)
                         {
                             cx.stop_propagation();
                             return;
@@ -211,30 +207,6 @@ impl NebulaWorkspace {
     /// 源下标加单轴位移换算出的整槽数；越过半格即换位。
     pub(super) fn drag_slot(drag: &TabDrag, len: usize) -> usize {
         drag_slot_at(drag.source, len, drag.offset, drag.pitch)
-    }
-
-    pub(super) fn sidebar_drag_slot(drag: &TabDrag, rows: &SidebarTabRows) -> usize {
-        if let SidebarTabRows::Flat(len) = rows {
-            return Self::drag_slot(drag, *len);
-        }
-        let Some((slot, span)) = rows.group_span(drag.source) else { return drag.source };
-        let target = drag_slot_at(slot - span.start, span.len(), drag.offset, drag.pitch);
-        let target = span.start + target;
-        let find_tab = |slot| match rows.row(slot) {
-            Some(SidebarTabRow::Tab(tab)) => Some(tab),
-            _ => None,
-        };
-        if target >= slot {
-            (target..span.end)
-                .find_map(find_tab)
-                .or_else(|| (slot..target).rev().find_map(find_tab))
-        } else {
-            (span.start..=target)
-                .rev()
-                .find_map(find_tab)
-                .or_else(|| (target + 1..=slot).find_map(find_tab))
-        }
-        .unwrap_or(drag.source)
     }
 
     pub(super) fn update_tab_drag(
@@ -338,15 +310,7 @@ impl NebulaWorkspace {
         let (source_slot, slots) = self
             .tab_drag
             .as_ref()
-            .map(|drag| {
-                if drag.axis == TabDragAxis::Vertical
-                    && let Some((slot, span)) = self.sidebar_tab_rows(cx).group_span(drag.source)
-                {
-                    (slot - span.start, span.len())
-                } else {
-                    (drag.source, len)
-                }
-            })
+            .map(|drag| (drag.source, len))
             .expect("checked above");
         let drag = self.tab_drag.as_mut().expect("checked above");
         let dx = x - drag.press_x;
@@ -376,8 +340,12 @@ impl NebulaWorkspace {
             } else {
                 match drag.axis {
                     TabDragAxis::Vertical => {
-                        let target = Self::sidebar_drag_slot(&drag, &self.sidebar_tab_rows(cx));
-                        self.reorder_sidebar_tabs(drag.source, target, window, cx);
+                        self.move_tab(
+                            drag.source,
+                            Self::drag_slot(&drag, self.tabs.len()),
+                            window,
+                            cx,
+                        );
                     },
                     TabDragAxis::Horizontal => {
                         self.move_tab(
@@ -552,33 +520,6 @@ impl NebulaWorkspace {
             }
             ix
         };
-        self.focus_active(window, cx);
-        cx.notify();
-    }
-
-    /// Apply a complete storage permutation and keep each tab paired with its metadata.
-    pub(super) fn reorder_tabs(
-        &mut self,
-        order: Vec<usize>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let mut destinations = vec![0; order.len()];
-        for (slot, original) in order.into_iter().enumerate() {
-            destinations[original] = slot;
-        }
-        self.active = destinations[self.active];
-        if let Some(rename) = &mut self.tab_rename {
-            rename.ix = destinations[rename.ix];
-        }
-        for slot in 0..destinations.len() {
-            while destinations[slot] != slot {
-                let target = destinations[slot];
-                self.tabs.swap(slot, target);
-                self.tab_meta.swap(slot, target);
-                destinations.swap(slot, target);
-            }
-        }
         self.focus_active(window, cx);
         cx.notify();
     }

@@ -85,12 +85,6 @@ pub(super) fn localized_select_labels(
             language.text(crate::i18n::Message::SettingsCursorMotionOff),
             language.text(crate::i18n::Message::SettingsCursorMotionSmooth),
         ],
-        "tabs_position" => {
-            vec![
-                language.text(crate::i18n::Message::CommonLeftSidebar),
-                language.text(crate::i18n::Message::CommonTop),
-            ]
-        },
         "tab_reveal" => vec![
             language.text(crate::i18n::Message::SettingsOptionSlide),
             language.text(crate::i18n::Message::SettingsOptionInstant),

@@ -177,7 +177,7 @@ impl NebulaWorkspace {
         let row_height: Length = if align_with_native_controls {
             gpui::relative(1.0).into()
         } else {
-            px(super::tab_scroll::tab_row_height(self.density)).into()
+            px(super::tab_presentation::tab_row_height(self.density)).into()
         };
         let language = crate::gpui_shell::config::ui_language(cx);
         let manager_w = self.visible_session_manager_width(window, cx);
@@ -663,6 +663,14 @@ impl NebulaWorkspace {
             .into_any_element()
     }
 
+    pub(super) fn reveal_active_tab(&mut self, _cx: &gpui::App) {
+        self.top_tabs_scroll.scroll_to_item(if self.settings_open {
+            self.tabs.len()
+        } else {
+            self.active
+        });
+    }
+
     /// 翻页按钮的落点：一次一个 tab 步距，钳在可滚范围内。
     fn nudge_top_tabs(
         &mut self,
@@ -694,9 +702,6 @@ impl NebulaWorkspace {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        if self.tabs_position != pebrel_settings::TabsPositionName::Top {
-            return;
-        }
         let manager_w = self.visible_session_manager_width(window, cx);
         let TopTabStripMetrics { tab_w, strip_w, overflow, viewport_w } =
             top_tab_strip_metrics_with_leading(

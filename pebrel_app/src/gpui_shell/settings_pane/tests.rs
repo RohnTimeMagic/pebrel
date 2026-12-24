@@ -676,7 +676,6 @@ fn localized_select_labels_keep_stable_value_cardinality() {
     let cases: &[(&str, &[&str])] = &[
         ("language", pebrel_settings::LanguagePref::VALUES),
         ("cursor_shape", &["beam", "underline", "block", "hollow"]),
-        ("tabs_position", &["sidebar", "top"]),
         ("bell", &["off", "visual", "sound", "both"]),
         ("notification_duration", pebrel_settings::NotificationDuration::VALUES),
         ("completion_style", &pebrel_settings::CompletionStyleName::VALUES),
@@ -686,10 +685,6 @@ fn localized_select_labels_keep_stable_value_cardinality() {
             assert_eq!(localized_select_labels(key, values, *language).len(), values.len());
         }
     }
-    assert_eq!(
-        localized_select_labels("tabs_position", cases[2].1, crate::display::UiLanguage::EnUs),
-        vec![SharedString::from("Left sidebar"), SharedString::from("Top")]
-    );
 }
 
 #[test]

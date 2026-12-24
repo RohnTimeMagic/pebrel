@@ -54,8 +54,16 @@ impl ResizeDrag {
 }
 
 /// Limit the displayed rail without changing the user's saved width.
+/// The session manager keeps the viewport under 640px free for the terminal,
+/// and caps the rail at 30% of the viewport once it is visible.
 pub(super) fn sidebar_width_for_viewport(preferred: f32, viewport: f32) -> f32 {
-    preferred.min((viewport - 220.0).max(pebrel_settings::MIN_SIDEBAR_WIDTH))
+    if viewport < 640.0 {
+        return 0.0;
+    }
+    let maximum = (viewport * 0.3)
+        .max(pebrel_settings::MIN_SIDEBAR_WIDTH)
+        .min(pebrel_settings::MAX_SIDEBAR_WIDTH);
+    preferred.clamp(pebrel_settings::MIN_SIDEBAR_WIDTH.min(maximum), maximum)
 }
 
 impl NebulaWorkspace {
@@ -75,7 +83,6 @@ impl NebulaWorkspace {
                 && event.keystroke.key == "escape"
                 && (view.cancel_details_panel_resize(cx)
                     | view.cancel_left_sidebar_resize(cx)
-                    | view.cancel_session_manager_resize(cx)
                     | view.cancel_pane_drag(cx))
             {
                 cx.stop_propagation();
@@ -92,12 +99,14 @@ impl NebulaWorkspace {
         if self.sidebar_collapsed
             || self.settings_open
             || self.reader_focus_active(cx)
-            || self.tabs_position == pebrel_settings::TabsPositionName::Top
             || !crate::gpui_shell::config::panel_resize(cx)
         {
             return None;
         }
         let sidebar_w = self.effective_sidebar_width(window);
+        if sidebar_w <= 0.0 {
+            return None;
+        }
         Some(
             div()
                 .id("sidebar-resize-handle")
@@ -238,10 +247,12 @@ mod tests {
     #[test]
     fn narrow_sidebars_leave_terminal_space_without_changing_the_saved_width() {
         let preferred = 320.0;
-        assert_eq!(super::sidebar_width_for_viewport(preferred, 440.0), 220.0);
-        assert_eq!(super::sidebar_width_for_viewport(preferred, 500.0), 280.0);
-        assert_eq!(super::sidebar_width_for_viewport(preferred, 1000.0), preferred);
-        assert_eq!(super::sidebar_width_for_viewport(0.0, 440.0), 0.0);
+        assert_eq!(super::sidebar_width_for_viewport(preferred, 440.0), 0.0);
+        assert_eq!(super::sidebar_width_for_viewport(preferred, 640.0), 192.0);
+        assert_eq!(super::sidebar_width_for_viewport(preferred, 800.0), 240.0);
+        assert_eq!(super::sidebar_width_for_viewport(preferred, 1000.0), 300.0);
+        assert_eq!(super::sidebar_width_for_viewport(preferred, 2000.0), preferred);
+        assert_eq!(super::sidebar_width_for_viewport(0.0, 1000.0), 170.0);
     }
 
     #[test]

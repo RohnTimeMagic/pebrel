@@ -157,16 +157,11 @@ impl NebulaWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui::Div {
-        let top_tabs = self.tabs_position == pebrel_settings::TabsPositionName::Top;
         let native_layout = crate::platform::window_chrome::layout(window);
         let title_bar_height = effective_title_bar_height(self.density, native_layout);
         let align_with_native_controls =
             native_layout.is_some_and(|layout| layout.native_controls_visible);
-        let left_inset = native_layout.map_or(12.0, |layout| layout.left_inset);
         let manager_w = self.visible_session_manager_width(window, cx);
-        // The component adds .pl_3() to the inner drag area in full screen.
-        let fullscreen_inset =
-            if window.is_fullscreen() { f32::from(window.rem_size()) * 0.75 } else { 0.0 };
         let bar = TitleBar::new()
             .on_close_window(cx.listener(|workspace, _, window, cx| {
                 // Linux 的客户端标题栏默认直接销毁窗口；必须复用系统关窗的会话与文档守卫。
@@ -188,37 +183,27 @@ impl NebulaWorkspace {
                 bar.bg(fill).border_b_0()
             })
             .when(settings_active, |bar| bar.bg(gpui::transparent_black()).border_b_0())
-            .when(top_tabs && native_layout.is_none(), |bar| {
+            .when(native_layout.is_none(), |bar| {
                 bar.pl(px(top_tabs::TOP_TAB_LEFT_INSET + manager_w))
             })
-            .when(top_tabs, |bar| {
-                bar.child(self.render_top_title_bar(
-                    settings_active,
-                    align_with_native_controls,
-                    window,
-                    cx,
-                ))
-            })
-            .when(!top_tabs, |bar| {
-                bar.pl(px(left_inset)).child(self.render_sidebar_title_bar(
-                    settings_active,
-                    left_inset + fullscreen_inset,
-                    window,
-                    cx,
-                ))
-            });
+            .child(self.render_top_title_bar(
+                settings_active,
+                align_with_native_controls,
+                window,
+                cx,
+            ));
 
         // AppKit owns both the control group and its geometry. Read the live
         // frames so system layout, resize and full-screen transitions agree.
         let bar = if let Some(layout) = native_layout {
-            bar.pl(px(layout.left_inset + if top_tabs { manager_w } else { 0.0 }))
+            bar.pl(px(layout.left_inset + manager_w))
         } else {
             bar
         };
 
         title_bar_frame()
             .debug_selector(|| "workspace-titlebar".to_owned())
-            .when(!settings_active, |title| title.child(self.window_backdrop.element(top_tabs)))
+            .when(!settings_active, |title| title.child(self.window_backdrop.element(true)))
             .when(settings_active, |title| {
                 let (sidebar_bg, content_bg) =
                     crate::gpui_shell::theme::settings_surface_colors(cx);
@@ -245,19 +230,7 @@ impl NebulaWorkspace {
                                     .child(div().size_full().bg(hairline)),
                             )
                         })
-                        .child(div().flex_1().min_w_0().bg(content_bg).when(!top_tabs, |title| {
-                            title
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .text_sm()
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(cx.theme().foreground)
-                                .child(
-                                    crate::gpui_shell::config::ui_language(cx)
-                                        .text(Message::CommonSettings),
-                                )
-                        })),
+                        .child(div().flex_1().min_w_0().bg(content_bg)),
                 )
             })
             .child(bar)
@@ -274,7 +247,7 @@ mod tests {
     };
 
     #[gpui::test]
-    fn terminal_find_precedes_command_manager_in_both_tab_layouts(cx: &mut TestAppContext) {
+    fn terminal_find_precedes_command_manager_in_the_title_bar(cx: &mut TestAppContext) {
         use crate::gpui_shell::workspace::windowing;
         cx.update(|cx| {
             gpui_component::init(cx);
@@ -302,45 +275,38 @@ mod tests {
         let workspace = workspace.unwrap();
         window.simulate_resize(gpui::size(px(1200.0), px(800.0)));
         for mode in [gpui_component::ThemeMode::Dark, gpui_component::ThemeMode::Light] {
-            for position in
-                [pebrel_settings::TabsPositionName::Sidebar, pebrel_settings::TabsPositionName::Top]
-            {
-                for fullscreen in [false, true, false, true, false] {
-                    window.update(|window, cx| {
-                        if window.is_fullscreen() != fullscreen {
-                            window.toggle_fullscreen();
-                        }
-                        gpui_component::Theme::change(mode, Some(window), cx);
-                        workspace.update(cx, |workspace, cx| {
-                            workspace.tabs_position = position;
-                            cx.notify();
-                        });
-                        window.draw(cx).clear(cx);
-                    });
-                    // The app's controls must keep their row in full screen.
-                    // TestWindow cannot verify the AppKit overlay's transparency.
-                    let title = window.debug_bounds("workspace-titlebar").unwrap();
-                    let find = window.debug_bounds("terminal-find").unwrap();
-                    let commands = window.debug_bounds("command-manager-toggle").unwrap();
-                    assert!(find.right() < commands.left(), "{position:?}, {fullscreen}");
-                    assert!(find.top() >= title.top() && find.bottom() <= title.bottom());
-                    assert!(commands.top() >= title.top() && commands.bottom() <= title.bottom());
-                    let expected_height = if crate::platform::Platform::current()
-                        == crate::platform::Platform::MacOS
-                    {
-                        52.0
-                    } else {
-                        48.0
-                    };
-                    assert_eq!(title.size.height, px(expected_height));
-                    let controls = window.debug_bounds("titlebar-right-controls").unwrap();
-                    let last_button = window.debug_bounds("toggle-right-sidebar").unwrap();
-                    assert_eq!(
-                        controls.right() - last_button.right(),
-                        px(crate::platform::window_chrome::RIGHT_CONTROLS_INSET),
-                        "{position:?}: toolbar actions keep their gap before the native controls"
-                    );
-                }
+            for fullscreen in [false, true, false, true, false] {
+                window.update(|window, cx| {
+                    if window.is_fullscreen() != fullscreen {
+                        window.toggle_fullscreen();
+                    }
+                    gpui_component::Theme::change(mode, Some(window), cx);
+                    workspace.update(cx, |_, cx| cx.notify());
+                    window.draw(cx).clear(cx);
+                });
+                // The app's controls must keep their row in full screen.
+                // TestWindow cannot verify the AppKit overlay's transparency.
+                let title = window.debug_bounds("workspace-titlebar").unwrap();
+                let find = window.debug_bounds("terminal-find").unwrap();
+                let commands = window.debug_bounds("command-manager-toggle").unwrap();
+                assert!(find.right() < commands.left(), "{fullscreen}");
+                assert!(find.top() >= title.top() && find.bottom() <= title.bottom());
+                assert!(commands.top() >= title.top() && commands.bottom() <= title.bottom());
+                let expected_height = if crate::platform::Platform::current()
+                    == crate::platform::Platform::MacOS
+                {
+                    52.0
+                } else {
+                    48.0
+                };
+                assert_eq!(title.size.height, px(expected_height));
+                let controls = window.debug_bounds("titlebar-right-controls").unwrap();
+                let last_button = window.debug_bounds("toggle-right-sidebar").unwrap();
+                assert_eq!(
+                    controls.right() - last_button.right(),
+                    px(crate::platform::window_chrome::RIGHT_CONTROLS_INSET),
+                    "toolbar actions keep their gap before the native controls"
+                );
             }
         }
     }

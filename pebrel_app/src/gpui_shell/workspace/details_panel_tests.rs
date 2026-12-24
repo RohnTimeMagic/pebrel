@@ -260,7 +260,6 @@ fn both_sidebar_drags_commit_outside_the_window_after_non_client_moves(cx: &mut 
     for left in [true, false] {
         workspace.update(&mut cx, |view, cx| {
             view.sidebar_collapsed = false;
-            view.tabs_position = pebrel_settings::TabsPositionName::Sidebar;
             view.side_panel.open = true;
             cx.notify();
         });

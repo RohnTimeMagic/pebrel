@@ -6,19 +6,13 @@ use gpui_component::Root;
 
 #[gpui::test]
 fn header_drag_exchanges_existing_views_and_escape_cancels(cx: &mut TestAppContext) {
-    exercise_drag(cx, pebrel_settings::TabsPositionName::Top);
-}
-
-#[gpui::test]
-fn sidebar_grip_exchanges_existing_views_and_escape_cancels(cx: &mut TestAppContext) {
-    exercise_drag(cx, pebrel_settings::TabsPositionName::Sidebar);
+    exercise_drag(cx);
 }
 
 #[gpui::test]
 fn copied_host_pane_title_uses_the_connection_target(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().unwrap();
-    let (workspace, mut window, ids) =
-        open_split_fixture(cx, pebrel_settings::TabsPositionName::Top, directory.path());
+    let (workspace, mut window, ids) = open_split_fixture(cx, directory.path());
     window.update(|window, cx| {
         workspace.update(cx, |this, cx| {
             let WorkspaceTab::Terminal { panes, .. } = &this.tabs[0] else { panic!() };
@@ -39,7 +33,7 @@ fn copied_host_pane_title_uses_the_connection_target(cx: &mut TestAppContext) {
 fn directional_focus_from_zoom_uses_the_neighbour_in_the_split_layout(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().unwrap();
     let (workspace, mut window, ids) =
-        open_split_fixture(cx, pebrel_settings::TabsPositionName::Top, directory.path());
+        open_split_fixture(cx, directory.path());
     window.update(|window, cx| {
         workspace.update(cx, |this, cx| {
             let WorkspaceTab::Terminal { tree, .. } = &mut this.tabs[0] else { panic!() };
@@ -84,7 +78,6 @@ fn hover(window: &mut gpui::VisualTestContext, position: gpui::Point<gpui::Pixel
 
 fn open_split_fixture(
     cx: &mut TestAppContext,
-    mode: pebrel_settings::TabsPositionName,
     directory: &std::path::Path,
 ) -> (Entity<NebulaWorkspace>, gpui::VisualTestContext, [u64; 3]) {
     let program = directory.join("missing-test-shell");
@@ -112,7 +105,6 @@ fn open_split_fixture(
             )
         });
         let ids = workspace.update(cx, |workspace, cx| {
-            workspace.tabs_position = mode;
             let mut panes = (0..4)
                 .map(|_| {
                     workspace.new_pane(
@@ -177,11 +169,6 @@ fn open_split_fixture(
     let (workspace, ids) = fixture.unwrap();
     window.update(|window, _| window.activate_window());
     window.run_until_parked();
-    workspace.update(&mut window, |workspace, cx| {
-        workspace.tabs_position = mode;
-        workspace.sync_settings_layout(true);
-        cx.notify();
-    });
     window.update(|window, cx| {
         window.refresh();
         let _ = window.draw(cx);
@@ -189,9 +176,9 @@ fn open_split_fixture(
     (workspace, window, ids)
 }
 
-fn exercise_drag(cx: &mut TestAppContext, mode: pebrel_settings::TabsPositionName) {
+fn exercise_drag(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().unwrap();
-    let (workspace, mut window, ids) = open_split_fixture(cx, mode, directory.path());
+    let (workspace, mut window, ids) = open_split_fixture(cx, directory.path());
     let source_selector = &*Box::leak(format!("pane-header-grip-{}", ids[0]).into_boxed_str());
     let source = workspace.read_with(&window, |workspace, _| {
         let bounds = *workspace.pane_bounds.borrow().get(&ids[0]).unwrap();
@@ -200,7 +187,7 @@ fn exercise_drag(cx: &mut TestAppContext, mode: pebrel_settings::TabsPositionNam
     hover(&mut window, source);
     let source = window
         .debug_bounds(source_selector)
-        .unwrap_or_else(|| panic!("grip missing after hover at {source:?}; mode={mode:?}"))
+        .unwrap_or_else(|| panic!("grip missing after hover at {source:?}"))
         .center();
     let target = workspace.read_with(&window, |workspace, _| {
         workspace.pane_bounds.borrow().get(&ids[2]).unwrap().center()

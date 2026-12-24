@@ -92,8 +92,6 @@ mod ssh_quick_add;
 mod terminal_activity;
 use shell_picker::shell_palette_rows;
 mod settings_navigation;
-mod sidebar;
-mod sidebar_groups;
 mod ssh_dialog;
 mod ssh_reconnect;
 mod tab_drag;
@@ -107,7 +105,7 @@ mod split_drag;
 use split_drag::SplitDrag;
 #[cfg(test)]
 use split_drag::split_drag_visual_geometry;
-mod tab_scroll;
+mod tab_status;
 mod top_tabs;
 mod update_dialog;
 mod vcs_panel;
@@ -302,22 +300,6 @@ fn dock_tree(target: SplitTree<u64>, source: SplitTree<u64>, nav: SplitNav) -> S
 /// 右侧抽屉槽位宽度 = 抽屉自身宽度。抽屉贴满右侧整条竖带（上下右都不留卡缝，
 /// 左侧直接抵住终端卡），所以槽位里不再有额外的卡缝要算进来。
 
-/// 侧栏 tab 行的关闭按钮边长。旧壳 `chrome_tab_layout` 取
-/// `max(row_h * 0.58, 16)`；`Button::xsmall()` 的 `size_5` 恰好落在这个数上，
-/// 所以两个壳的 × 命中区同尺寸。垂直位置**必须**由 flex 居中给出：曾用
-/// `absolute().top(px(3.0))` 硬写，34px 行里整枚按钮偏上 4px（用户报的
-/// "删除按钮偏移了"）。
-const TAB_CLOSE_SIZE: f32 = 20.0;
-
-/// Match the compact Tabs header in the prototype, with a larger hit area than the glyph.
-const SIDEBAR_HEADER_ACTION: f32 = 28.0;
-const SIDEBAR_HEADER_ICON: f32 = 15.0;
-
-/// 侧栏 tab 标签的水平预算（逻辑 px）：外层 `p_2`、行内 `px_2`、行内
-/// `gap_2` 与右侧状态槽都从侧栏宽里扣掉，剩下的除以实测 cell 宽就是可用
-/// 列数。旧壳同一算法（可用像素跨度 ÷ cell_w = 列），所以省略号出现的
-/// 位置两壳一致。
-const TAB_STATUS_SLOT_W: f32 = 52.0;
 const TAB_LABEL_ICON_W: f32 = 16.0;
 const TAB_LABEL_ICON_SIZE: f32 = 15.0;
 
@@ -494,10 +476,6 @@ fn new_tab_insert_index(
     }
 }
 
-fn settings_should_fold_sidebar(tabs_position: pebrel_settings::TabsPositionName) -> bool {
-    tabs_position == pebrel_settings::TabsPositionName::Sidebar
-}
-
 fn ssh_host_icon_ids(data_dir: &Path) -> std::collections::HashMap<String, String> {
     crate::ssh_profiles::SshProfiles::load(&data_dir.join("ssh_profiles.json"))
         .map(|profiles| profiles.icons())
@@ -520,28 +498,17 @@ pub struct NebulaWorkspace {
     /// Presence of the singleton Settings tab, independent of the active page.
     settings_tab_open: bool,
     settings_open: bool,
-    /// Sidebar state sampled on entry. `None` means top-tab mode, where there
-    /// is no left rail to fold and the setting must remain untouched.
+    /// 左轨状态在打开设置页时采样；`None` 表示设置页没有折叠它。
     settings_restore_sidebar_collapsed: Option<bool>,
     settings_restore_side_panel_open: bool,
+    /// 左侧会话管理器的折叠状态；Ctrl+Shift+B、标题栏按钮和面板关闭共用。
     sidebar_collapsed: bool,
-    sidebar_tab_layout: sidebar_groups::SidebarTabLayout,
-    /// 标签栏布局：默认沿用左侧栏；Top 将同一组 tab 放进标题栏。
-    tabs_position: pebrel_settings::TabsPositionName,
     density: pebrel_settings::DensityName,
-    /// 运行时持久化的侧栏逻辑宽；布局、初始窗口和折叠动画必须同源。
+    /// 运行时持久化的左轨逻辑宽；布局、初始窗口和折叠动画必须同源。
     sidebar_width: f32,
     /// 首次手动切换后才启用折叠动画：启动帧保持静止落位（旧壳同感，
     /// spring 构造时直接初始化在端点上）。
     sidebar_fold_armed: bool,
-    /// 旧壳 `nebula_tabs_scroll`：TABS 溢出时的整行窗口起点。
-    tabs_scroll: usize,
-    /// 列表视口（逻辑 px），由 canvas 回写；0 表示尚未量到。
-    tabs_viewport_h: f32,
-    tabs_list_width: f32,
-    tabs_list_origin: gpui::Point<gpui::Pixels>,
-    tabs_scroll_grab: Option<f32>,
-    tabs_list_hot: bool,
     /// 顶栏 tab 的水平滚动；ScrollHandle 负责内容边界钳制。
     top_tabs_scroll: gpui::ScrollHandle,
     /// 开窗时反推的目标网格（含小屏收拢）；首个终端按它 spawn。
@@ -683,8 +650,7 @@ pub struct NebulaWorkspace {
 
 impl NebulaWorkspace {
     /// `tabs` + `tab_meta` 的唯一插入口（见 [`TabMeta`] 的同下标合同）。
-    fn insert_tab_at(&mut self, at: usize, tab: WorkspaceTab, mut meta: TabMeta) {
-        meta.sidebar_created.get_or_insert_with(std::time::Instant::now);
+    fn insert_tab_at(&mut self, at: usize, tab: WorkspaceTab, meta: TabMeta) {
         let at = at.min(self.tabs.len());
         self.tabs.insert(at, tab);
         self.tab_meta.insert(at, meta);
@@ -743,7 +709,6 @@ impl NebulaWorkspace {
                 if !active {
                     workspace.cancel_details_panel_resize(cx);
                     workspace.cancel_left_sidebar_resize(cx);
-                    workspace.cancel_session_manager_resize(cx);
                     workspace.cancel_split_drag(cx);
                     workspace.cancel_pane_drag(cx);
                 }
@@ -815,17 +780,9 @@ impl NebulaWorkspace {
             settings_restore_sidebar_collapsed: None,
             settings_restore_side_panel_open: false,
             sidebar_collapsed: false,
-            sidebar_tab_layout: sidebar_groups::SidebarTabLayout::default(),
-            tabs_position: runtime.tabs_position,
             density: runtime.density,
             sidebar_width,
             sidebar_fold_armed: false,
-            tabs_scroll: 0,
-            tabs_viewport_h: 0.0,
-            tabs_list_width: 0.0,
-            tabs_list_origin: gpui::point(px(0.0), px(0.0)),
-            tabs_scroll_grab: None,
-            tabs_list_hot: false,
             top_tabs_scroll: gpui::ScrollHandle::new(),
             initial_grid,
             tab_drag: None,
@@ -967,7 +924,6 @@ impl NebulaWorkspace {
         crate::gpui_shell::theme::apply_chrome_theme(cx);
         crate::gpui_shell::apply_app_icon(runtime.app_icon, cx);
         self.sidebar_width = runtime.sidebar_width;
-        self.tabs_position = runtime.tabs_position;
         self.density = runtime.density;
         self.reveal_active_tab(cx);
         self.sync_settings_layout(tab_reveal_instant(cx));

@@ -115,7 +115,6 @@ pub(super) fn help(key: &str, language: UiLanguage) -> SettingHelp {
             language.text(crate::i18n::Message::SettingsHelpBrightensDenseGlyphsInsteadOf),
             Some(language.text(crate::i18n::Message::SettingsHelpOnlyCjkBoldGlyphsAre)),
         ),
-        "tabs_position" => ("", None),
         "tab_reveal" => {
             (language.text(crate::i18n::Message::SettingsHelpSlidesNewTabsIntoView), None)
         },
@@ -187,7 +186,6 @@ mod tests {
             "multiline_paste_confirm",
             "panel_resize",
             "cjk_bold_regular",
-            "tabs_position",
             "tab_reveal",
             "new_tab_position",
             "windowing_behavior",

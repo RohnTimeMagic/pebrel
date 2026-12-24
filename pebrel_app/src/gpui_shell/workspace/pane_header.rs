@@ -2,9 +2,7 @@
 //!
 //! # 为什么只在分屏时出现
 //!
-//! 顶部 Tab 模式在多 pane 时保留 24px 标题条；侧边 Tab 模式把当前 pane 名
-//! 放到窗口顶栏，只在 pane 悬停时露出浮动手柄。两种入口共享拖拽、重命名和
-//! 广播状态，浮动手柄不占用终端行高。单 pane 不提供无意义的分屏拖动入口。
+//! 多 pane 时每个 pane 保留 24px 标题条；单 pane 不提供无意义的分屏拖动入口。
 //!
 //! # 广播为什么不设"我是源"的标记位
 //!
@@ -34,17 +32,14 @@ use pebrel_split::{SplitDirection, SplitTree};
 use crate::gpui_shell::prelude::*;
 use crate::gpui_shell::terminal::view::{TerminalInput, TerminalView};
 use crate::i18n::Message;
+use gpui_component::menu::PopupMenuItem;
 
 use super::{NebulaWorkspace, WorkspaceTab};
 
 mod drag_motion;
 use drag_motion::PaneDragMotion;
 mod layout;
-mod sidebar;
 pub(super) use layout::PaneBounds;
-
-#[cfg(all(test, feature = "gpui-test-support"))]
-mod visual_tests;
 
 gpui::actions!(nebula_workspace, [SwapPaneLeft, SwapPaneRight, SwapPaneUp, SwapPaneDown]);
 
@@ -317,6 +312,7 @@ impl NebulaWorkspace {
         );
         let group: SharedString = format!("pane-header-{pane_id}").into();
         let icon_ink = if focused { ink } else { muted };
+        let rename_title = automatic_title.clone();
 
         h_flex()
             .id(("pane-header", pane_id as usize))
@@ -341,6 +337,13 @@ impl NebulaWorkspace {
             // 标题条盖在终端元素上方：不占住命中区的话，在标题栏上按下会
             // 直接给终端起选区。
             .occlude()
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.open_pane_menu(tab_ix, pane_id, event.position, window, cx);
+                }),
+            )
             .child(
                 // 左区 = 焦点命中 + 拖拽手柄。按压handler**只**挂在这里，不挂
                 // 整条：挂整条的话按住广播/关闭键再手抖 4px 就会把 pane 拖出去。
@@ -363,7 +366,8 @@ impl NebulaWorkspace {
                     )
                     .on_double_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
-                        this.begin_pane_rename(pane_id, automatic_title.clone(), window, cx);
+                        this.focus_pane(tab_ix, pane_id, window, cx);
+                        this.begin_pane_rename(pane_id, rename_title.clone(), window, cx);
                     }))
                     .child(
                         // 序号：与 tab 上的数量胶囊同一份 pane_order 次序，
@@ -419,6 +423,7 @@ impl NebulaWorkspace {
                     .gap(px(1.0))
                     .child(
                         Button::new(("pane-broadcast", pane_id as usize))
+                            .debug_selector(move || format!("pane-broadcast-{pane_id}"))
                             .ghost()
                             .xsmall()
                             .selected(broadcast)
@@ -479,6 +484,105 @@ impl NebulaWorkspace {
                     ),
             )
             .into_any_element()
+    }
+
+    /// 双击标题 / 菜单重命名：聚焦该 pane 后以当前自动标题预填。
+    fn double_click_pane_title(
+        &mut self,
+        tab_ix: usize,
+        pane_id: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(WorkspaceTab::Terminal { panes, .. }) = self.tabs.get(tab_ix) else {
+            return;
+        };
+        let Some(pane) = panes.iter().find(|pane| pane.id == pane_id) else {
+            return;
+        };
+        let title = self.pane_title(&pane.view, cx, cx.theme().is_dark()).text;
+        self.focus_pane(tab_ix, pane_id, window, cx);
+        self.begin_pane_rename(pane_id, title, window, cx);
+    }
+
+    /// 窗格标题右键菜单：只有重命名、缩放与关闭三个动作。菜单由工作区唯一
+    /// 宿主显示，见 `tab_menu.rs` 的说明。
+    pub(super) fn open_pane_menu(
+        &mut self,
+        tab_ix: usize,
+        pane_id: u64,
+        position: gpui::Point<gpui::Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.pane_drag = None;
+        self.focus_pane(tab_ix, pane_id, window, cx);
+        let Some(WorkspaceTab::Terminal { zoomed, .. }) = self.tabs.get(tab_ix) else {
+            return;
+        };
+        let zoomed = *zoomed;
+        let language = crate::gpui_shell::config::ui_language(cx);
+        let owner = cx.entity().downgrade();
+        let focus = self.tabs[tab_ix].focused_view().map(|view| view.read(cx).focus_handle.clone());
+        let menu = PopupMenu::build(window, cx, move |menu, _, _| {
+            Self::pane_actions_menu(
+                menu.when_some(focus, |menu, focus| menu.action_context(focus)),
+                owner,
+                pane_id,
+                zoomed,
+                language,
+            )
+        });
+        self.show_context_menu(menu, tab_ix, Some(pane_id), position, window, cx);
+    }
+
+    fn pane_actions_menu(
+        menu: PopupMenu,
+        owner: gpui::WeakEntity<Self>,
+        pane_id: u64,
+        zoomed: bool,
+        language: crate::display::UiLanguage,
+    ) -> PopupMenu {
+        let rename_owner = owner;
+        let zoom_owner = rename_owner.clone();
+        let close_owner = rename_owner.clone();
+        menu.item(PopupMenuItem::new(language.text(Message::CommonRename)).on_click(
+            move |_, window, cx| {
+                let _ = rename_owner.update(cx, |this, cx| {
+                    if let Some(tab) = this.tab_of_pane(pane_id) {
+                        this.double_click_pane_title(tab, pane_id, window, cx);
+                    }
+                });
+            },
+        ))
+        .item(
+            PopupMenuItem::new(language.text(if zoomed {
+                Message::WorkspacePaneRestoreLayout
+            } else {
+                Message::WorkspacePaneZoom
+            }))
+            .icon(if zoomed { IconName::Minimize } else { IconName::Maximize })
+            .on_click(move |_, window, cx| {
+                let _ = zoom_owner.update(cx, |this, cx| {
+                    if let Some(tab) = this.tab_of_pane(pane_id) {
+                        this.focus_pane(tab, pane_id, window, cx);
+                        this.toggle_zoom(cx);
+                    }
+                });
+            }),
+        )
+        .separator()
+        .item(
+            PopupMenuItem::new(language.text(Message::WorkspacePaneClose))
+                .icon(IconName::Close)
+                .on_click(move |_, window, cx| {
+                    let _ = close_owner.update(cx, |this, cx| {
+                        if let Some(tab) = this.tab_of_pane(pane_id) {
+                            this.request_close_pane(tab, pane_id, window, cx);
+                        }
+                    });
+                }),
+        )
     }
 
     /// 翻转某个 tab 的广播开关。收敛到单 pane 的 tab 不给开——一个 pane 的

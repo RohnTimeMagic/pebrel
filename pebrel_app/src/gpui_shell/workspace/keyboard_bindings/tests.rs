@@ -374,53 +374,48 @@ mod dispatch {
         let broken = directory.path().join("broken.png");
         std::fs::write(&broken, b"not an image").unwrap();
 
-        for position in
-            [pebrel_settings::TabsPositionName::Sidebar, pebrel_settings::TabsPositionName::Top]
+        for (path, custom) in
+            [(&image, false), (&image, true), (&broken, false), (&broken, true)]
         {
-            for (path, custom) in
-                [(&image, false), (&image, true), (&broken, false), (&broken, true)]
-            {
-                cx.update(|window, cx| {
-                    workspace.update(cx, |workspace, cx| {
-                        workspace.tabs_position = position;
-                        workspace.update_keybinds(
-                            if custom {
-                                vec![
-                                    ("alt+n".into(), "CreateNewTab".into()),
-                                    ("alt+w".into(), "CloseTab".into()),
-                                ]
-                            } else {
-                                Vec::new()
-                            },
-                            cx,
-                        );
-                        workspace.open_document_path(path.clone(), window, cx);
-                    });
-                });
-                cx.run_until_parked();
-                press(if custom { "alt-n" } else { "ctrl-shift-t" }, &mut cx);
-                workspace.read_with(&cx, |workspace, _| {
-                    assert_eq!(workspace.tabs.len(), 3, "new tab from {path:?}, {position:?}");
-                    assert!(workspace.tabs[workspace.active].is_terminal());
-                });
-
-                // Returning by keyboard must focus the image again, including
-                // when its background decoder reported an error.
-                press("alt-2", &mut cx);
-                assert_eq!(workspace.read_with(&cx, |workspace, _| workspace.active), 1);
-                press(if custom { "alt-w" } else { "ctrl-shift-w" }, &mut cx);
-                workspace.read_with(&cx, |workspace, _| {
-                    assert_eq!(workspace.tabs.len(), 2, "close image from {position:?}");
-                    assert!(
-                        !workspace.tabs.iter().any(|tab| matches!(tab, WorkspaceTab::Image { .. }))
+            cx.update(|window, cx| {
+                workspace.update(cx, |workspace, cx| {
+                    workspace.update_keybinds(
+                        if custom {
+                            vec![
+                                ("alt+n".into(), "CreateNewTab".into()),
+                                ("alt+w".into(), "CloseTab".into()),
+                            ]
+                        } else {
+                            Vec::new()
+                        },
+                        cx,
                     );
+                    workspace.open_document_path(path.clone(), window, cx);
                 });
-                cx.update(|window, cx| {
-                    workspace.update(cx, |workspace, cx| workspace.close_tab(1, window, cx));
-                });
-                cx.run_until_parked();
-                assert_active(&workspace, 0, &mut cx);
-            }
+            });
+            cx.run_until_parked();
+            press(if custom { "alt-n" } else { "ctrl-shift-t" }, &mut cx);
+            workspace.read_with(&cx, |workspace, _| {
+                assert_eq!(workspace.tabs.len(), 3, "new tab from {path:?}");
+                assert!(workspace.tabs[workspace.active].is_terminal());
+            });
+
+            // Returning by keyboard must focus the image again, including
+            // when its background decoder reported an error.
+            press("alt-2", &mut cx);
+            assert_eq!(workspace.read_with(&cx, |workspace, _| workspace.active), 1);
+            press(if custom { "alt-w" } else { "ctrl-shift-w" }, &mut cx);
+            workspace.read_with(&cx, |workspace, _| {
+                assert_eq!(workspace.tabs.len(), 2);
+                assert!(
+                    !workspace.tabs.iter().any(|tab| matches!(tab, WorkspaceTab::Image { .. }))
+                );
+            });
+            cx.update(|window, cx| {
+                workspace.update(cx, |workspace, cx| workspace.close_tab(1, window, cx));
+            });
+            cx.run_until_parked();
+            assert_active(&workspace, 0, &mut cx);
         }
     }
 
@@ -1006,128 +1001,88 @@ mod dispatch {
             })
         });
         let pane_id = terminal.read_with(&cx, |view, _| view.pane_id);
-        for position in [
-            pebrel_settings::TabsPositionName::Sidebar,
-            pebrel_settings::TabsPositionName::Top,
-            pebrel_settings::TabsPositionName::Sidebar,
+        cx.update(|window, cx| {
+            workspace.update(cx, |workspace, cx| workspace.open_settings(window, cx));
+        });
+        draw(&mut cx);
+        let settings = workspace.read_with(&cx, |workspace, _| {
+            workspace.settings_surface.as_ref().unwrap().0.clone()
+        });
+        for (style, value) in [
+            (crate::display::CompletionStyle::Inline, "inline"),
+            (crate::display::CompletionStyle::Hybrid, "hybrid"),
         ] {
-            workspace.update(&mut cx, |workspace, cx| {
-                workspace.tabs_position = position;
-                workspace.sync_settings_layout(true);
-                cx.notify();
+            pebrel_settings::persist_keys(&[("completion_style", value.into())]).unwrap();
+            // 沿设置实体的真实订阅通知热应用，而不是直接给终端改模式。
+            settings.update(&mut cx, |_, cx| {
+                cx.emit(crate::gpui_shell::settings_pane::SettingsPaneEvent::Changed);
             });
             draw(&mut cx);
-            cx.update(|window, cx| {
-                workspace.update(cx, |workspace, cx| workspace.open_settings(window, cx));
-            });
-            draw(&mut cx);
-            let settings = workspace.read_with(&cx, |workspace, _| {
-                workspace.settings_surface.as_ref().unwrap().0.clone()
-            });
-            for (style, value) in [
-                (crate::display::CompletionStyle::Inline, "inline"),
-                (crate::display::CompletionStyle::Hybrid, "hybrid"),
-            ] {
-                pebrel_settings::persist_keys(&[
-                    ("tabs_position", position.settings_value().into()),
-                    ("completion_style", value.into()),
-                ])
-                .unwrap();
-                // 沿设置实体的真实订阅通知热应用，而不是直接给终端改模式。
-                settings.update(&mut cx, |_, cx| {
-                    cx.emit(crate::gpui_shell::settings_pane::SettingsPaneEvent::Changed);
-                });
-                draw(&mut cx);
-                assert_eq!(
-                    terminal.read_with(&cx, |view, _| view.completion_test_state().4),
-                    style
-                );
-                assert_eq!(
-                    workspace.read_with(&cx, |workspace, _| workspace.tabs_position),
-                    position
-                );
-            }
-            let selector = if position == pebrel_settings::TabsPositionName::Top {
-                "top-tab-0"
-            } else {
-                cx.update(|window, cx| {
-                    workspace.update(cx, |workspace, cx| workspace.leave_settings(window, cx));
-                });
-                draw(&mut cx);
-                "sidebar-tab-0"
-            };
-            let tab = cx.debug_bounds(selector).expect("actual tab control is visible");
-            cx.simulate_click(tab.center(), gpui::Modifiers::default());
-            draw(&mut cx);
-            cx.update(|window, cx| {
-                assert!(terminal.read(cx).focus_handle.is_focused(window), "{position:?}");
-                assert!(!workspace.read(cx).settings_open);
-            });
-            press("ctrl-u", &mut cx);
-            receiver.try_iter().for_each(drop);
-            terminal.update(&mut cx, |view, cx| {
-                // 无 PTY 的夹具显式确认真实布局发来的网格尺寸，再模拟 shell 回显。
-                let size = TermSize::new(view.grid_cols(), view.grid_rows());
-                let mut term = view.session.as_ref().unwrap().term.lock();
-                term.resize(size);
-                Processor::<StdSyncHandler>::default()
-                    .advance(&mut *term, "\x1b[2J\x1b[H❯ ".as_bytes());
-                cx.notify();
-            });
-            draw(&mut cx);
-            cx.update(|window, cx| {
-                terminal.update(cx, |view, cx| {
-                    view.replace_text_in_range(None, "systemc", window, cx);
-                    let mut term = view.session.as_ref().unwrap().term.lock();
-                    Processor::<StdSyncHandler>::default().advance(&mut *term, b"systemc");
-                    cx.notify();
-                });
-            });
-            receiver.try_iter().for_each(drop);
-            draw(&mut cx);
-            press("tab", &mut cx);
-            draw(&mut cx);
-            terminal.read_with(&cx, |view, _| {
-                let (line, requested, count, visible, _) = view.completion_test_state();
-                assert_eq!(view.pane_id, pane_id, "layout changes retain the same terminal");
-                assert_eq!(line, "systemc", "{position:?}");
-                assert!(
-                    requested && count > 0 && visible,
-                    "{position:?}: {requested}/{count}/{visible}"
-                );
-            });
-            assert!(receiver.try_iter().all(|message| !matches!(message, Msg::Input(_))));
-            cx.update(|window, cx| {
-                assert!(
-                    terminal.read(cx).focus_handle.is_focused(window),
-                    "Tab must retain terminal focus"
-                );
-            });
-            press("escape", &mut cx);
-            draw(&mut cx);
+            assert_eq!(
+                terminal.read_with(&cx, |view, _| view.completion_test_state().4),
+                style
+            );
         }
+        let tab = cx.debug_bounds("top-tab-0").expect("actual tab control is visible");
+        cx.simulate_click(tab.center(), gpui::Modifiers::default());
+        draw(&mut cx);
+        cx.update(|window, cx| {
+            assert!(terminal.read(cx).focus_handle.is_focused(window));
+            assert!(!workspace.read(cx).settings_open);
+        });
+        press("ctrl-u", &mut cx);
+        receiver.try_iter().for_each(drop);
+        terminal.update(&mut cx, |view, cx| {
+            // 无 PTY 的夹具显式确认真实布局发来的网格尺寸，再模拟 shell 回显。
+            let size = TermSize::new(view.grid_cols(), view.grid_rows());
+            let mut term = view.session.as_ref().unwrap().term.lock();
+            term.resize(size);
+            Processor::<StdSyncHandler>::default()
+                .advance(&mut *term, "\x1b[2J\x1b[H❯ ".as_bytes());
+            cx.notify();
+        });
+        draw(&mut cx);
+        cx.update(|window, cx| {
+            terminal.update(cx, |view, cx| {
+                view.replace_text_in_range(None, "systemc", window, cx);
+                let mut term = view.session.as_ref().unwrap().term.lock();
+                Processor::<StdSyncHandler>::default().advance(&mut *term, b"systemc");
+                cx.notify();
+            });
+        });
+        receiver.try_iter().for_each(drop);
+        draw(&mut cx);
+        press("tab", &mut cx);
+        draw(&mut cx);
+        terminal.read_with(&cx, |view, _| {
+            let (line, requested, count, visible, _) = view.completion_test_state();
+            assert_eq!(view.pane_id, pane_id, "settings and tab changes retain the same terminal");
+            assert_eq!(line, "systemc");
+            assert!(requested && count > 0 && visible, "{requested}/{count}/{visible}");
+        });
+        assert!(receiver.try_iter().all(|message| !matches!(message, Msg::Input(_))));
+        cx.update(|window, cx| {
+            assert!(terminal.read(cx).focus_handle.is_focused(window), "Tab must retain terminal focus");
+        });
+        press("escape", &mut cx);
+        draw(&mut cx);
     }
 
     #[gpui::test]
     fn digits_switch_real_tabs_and_focus_in_both_tab_layouts(cx: &mut TestAppContext) {
         let (_directory, workspace, mut cx) = open_workspace(10, cx);
-        for position in
-            [pebrel_settings::TabsPositionName::Sidebar, pebrel_settings::TabsPositionName::Top]
-        {
-            workspace.update(&mut cx, |workspace, cx| {
-                workspace.tabs_position = position;
-                workspace.tab_meta[8].has_bell = true;
-                cx.notify();
-            });
-            for modifier in [if is_macos() { "cmd" } else { "ctrl" }, "alt"] {
-                for digit in (1..=9).rev() {
-                    press(&format!("{modifier}-{digit}"), &mut cx);
-                    let index = if modifier == "cmd" && digit == 9 { 9 } else { digit - 1 };
-                    assert_active(&workspace, index, &mut cx);
-                }
+        workspace.update(&mut cx, |workspace, cx| {
+            workspace.tab_meta[8].has_bell = true;
+            cx.notify();
+        });
+        for modifier in [if is_macos() { "cmd" } else { "ctrl" }, "alt"] {
+            for digit in (1..=9).rev() {
+                press(&format!("{modifier}-{digit}"), &mut cx);
+                let index = if modifier == "cmd" && digit == 9 { 9 } else { digit - 1 };
+                assert_active(&workspace, index, &mut cx);
             }
-            assert!(!workspace.read_with(&cx, |workspace, _| workspace.tab_meta[8].has_bell));
         }
+        assert!(!workspace.read_with(&cx, |workspace, _| workspace.tab_meta[8].has_bell));
     }
 
     #[gpui::test]
@@ -1198,67 +1153,62 @@ mod dispatch {
         use crate::config::Action;
         use crate::display::keymap;
         let (_directory, workspace, mut cx) = open_workspace(3, cx);
-        for position in
-            [pebrel_settings::TabsPositionName::Sidebar, pebrel_settings::TabsPositionName::Top]
-        {
-            workspace.update(&mut cx, |workspace, cx| {
-                workspace.tabs_position = position;
-                workspace.update_keybinds(Vec::new(), cx);
-            });
-            press(if is_macos() { "cmd-3" } else { "ctrl-3" }, &mut cx);
-            press("f2", &mut cx);
-            assert_eq!(
-                workspace.read_with(&cx, |w, _| w.tab_rename.as_ref().map(|r| r.ix)),
-                Some(2)
-            );
-            cx.update(|window, cx| workspace.update(cx, |w, cx| w.cancel_rename(window, cx)));
-            cx.run_until_parked();
+        workspace.update(&mut cx, |workspace, cx| {
+            workspace.update_keybinds(Vec::new(), cx);
+        });
+        press(if is_macos() { "cmd-3" } else { "ctrl-3" }, &mut cx);
+        press("f2", &mut cx);
+        assert_eq!(
+            workspace.read_with(&cx, |w, _| w.tab_rename.as_ref().map(|r| r.ix)),
+            Some(2)
+        );
+        cx.update(|window, cx| workspace.update(cx, |w, cx| w.cancel_rename(window, cx)));
+        cx.run_until_parked();
 
-            let mut raw = Vec::new();
-            keymap::GPUI.rebind_action(&mut raw, &Action::RenameTab, "ctrl+alt+r".into());
-            let saved = pebrel_settings::apply_keybinds("", &raw);
-            let mut raw = pebrel_settings::keybind_pairs_from_text(&saved);
-            workspace.update(&mut cx, |w, cx| w.update_keybinds(raw.clone(), cx));
-            press("f2", &mut cx);
-            assert!(workspace.read_with(&cx, |w, _| w.tab_rename.is_none()));
-            press("ctrl-alt-r", &mut cx);
-            assert_eq!(
-                workspace.read_with(&cx, |w, _| w.tab_rename.as_ref().map(|r| r.ix)),
-                Some(2)
+        let mut raw = Vec::new();
+        keymap::GPUI.rebind_action(&mut raw, &Action::RenameTab, "ctrl+alt+r".into());
+        let saved = pebrel_settings::apply_keybinds("", &raw);
+        let mut raw = pebrel_settings::keybind_pairs_from_text(&saved);
+        workspace.update(&mut cx, |w, cx| w.update_keybinds(raw.clone(), cx));
+        press("f2", &mut cx);
+        assert!(workspace.read_with(&cx, |w, _| w.tab_rename.is_none()));
+        press("ctrl-alt-r", &mut cx);
+        assert_eq!(
+            workspace.read_with(&cx, |w, _| w.tab_rename.as_ref().map(|r| r.ix)),
+            Some(2)
+        );
+        cx.update(|window, cx| workspace.update(cx, |w, cx| w.cancel_rename(window, cx)));
+        cx.run_until_parked();
+        cx.update(|window, _| {
+            let bindings = window.bindings_for_action(&RenameActiveTab);
+            assert!(
+                bindings
+                    .iter()
+                    .any(|b| b.match_keystrokes(&[Keystroke::parse("ctrl-alt-r").unwrap()])
+                        == Some(false))
             );
-            cx.update(|window, cx| workspace.update(cx, |w, cx| w.cancel_rename(window, cx)));
-            cx.run_until_parked();
-            cx.update(|window, _| {
-                let bindings = window.bindings_for_action(&RenameActiveTab);
-                assert!(
-                    bindings
-                        .iter()
-                        .any(|b| b.match_keystrokes(&[Keystroke::parse("ctrl-alt-r").unwrap()])
-                            == Some(false))
-                );
-                assert!(
-                    !bindings
-                        .iter()
-                        .any(|b| b.match_keystrokes(&[Keystroke::parse("f2").unwrap()])
-                            == Some(false))
-                );
-            });
+            assert!(
+                !bindings
+                    .iter()
+                    .any(|b| b.match_keystrokes(&[Keystroke::parse("f2").unwrap()])
+                        == Some(false))
+            );
+        });
 
-            keymap::GPUI.clear_action(&mut raw, &Action::RenameTab);
-            workspace.update(&mut cx, |w, cx| w.update_keybinds(raw.clone(), cx));
-            press("ctrl-alt-r", &mut cx);
-            press("f2", &mut cx);
-            assert!(workspace.read_with(&cx, |w, _| w.tab_rename.is_none()));
-            keymap::GPUI.reset_action(&mut raw, &Action::RenameTab);
-            workspace.update(&mut cx, |w, cx| w.update_keybinds(raw, cx));
-            press("f2", &mut cx);
-            assert_eq!(
-                workspace.read_with(&cx, |w, _| w.tab_rename.as_ref().map(|r| r.ix)),
-                Some(2)
-            );
-            cx.update(|window, cx| workspace.update(cx, |w, cx| w.cancel_rename(window, cx)));
-            cx.run_until_parked();
-        }
+        keymap::GPUI.clear_action(&mut raw, &Action::RenameTab);
+        workspace.update(&mut cx, |w, cx| w.update_keybinds(raw.clone(), cx));
+        press("ctrl-alt-r", &mut cx);
+        press("f2", &mut cx);
+        assert!(workspace.read_with(&cx, |w, _| w.tab_rename.is_none()));
+        keymap::GPUI.reset_action(&mut raw, &Action::RenameTab);
+        workspace.update(&mut cx, |w, cx| w.update_keybinds(raw, cx));
+        press("f2", &mut cx);
+        assert_eq!(
+            workspace.read_with(&cx, |w, _| w.tab_rename.as_ref().map(|r| r.ix)),
+            Some(2)
+        );
+        cx.update(|window, cx| workspace.update(cx, |w, cx| w.cancel_rename(window, cx)));
+        cx.run_until_parked();
     }
 
     struct TerminalKeyProbe {

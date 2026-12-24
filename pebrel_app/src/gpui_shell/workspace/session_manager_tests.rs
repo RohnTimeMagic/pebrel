@@ -136,11 +136,12 @@ fn search_filters_by_folder_path_and_exposes_empty_states() {
 
 #[test]
 fn width_clamps_to_the_viewport_without_changing_the_preferred_width() {
-    assert_eq!(width_for_viewport(240.0, 1280.0), 240.0);
-    assert_eq!(width_for_viewport(420.0, 800.0), 240.0);
-    assert_eq!(width_for_viewport(240.0, 640.0), 192.0);
-    assert_eq!(width_for_viewport(240.0, 440.0), 0.0);
-    assert_eq!(width_for_viewport(160.0, 1280.0), 176.0);
+    use crate::gpui_shell::workspace::sidebar_resize::sidebar_width_for_viewport;
+    assert_eq!(sidebar_width_for_viewport(240.0, 1280.0), 240.0);
+    assert_eq!(sidebar_width_for_viewport(420.0, 800.0), 240.0);
+    assert_eq!(sidebar_width_for_viewport(240.0, 640.0), 192.0);
+    assert_eq!(sidebar_width_for_viewport(240.0, 440.0), 0.0);
+    assert_eq!(sidebar_width_for_viewport(160.0, 1280.0), 170.0);
 }
 
 fn open_session_manager_workspace(
@@ -290,7 +291,7 @@ fn session_manager_selects_connects_filters_collapses_and_resizes(cx: &mut TestA
     });
     draw(&mut window);
 
-    let resize = window.debug_bounds("session-manager-resize").unwrap().center();
+    let resize = window.debug_bounds("sidebar-resize-handle").unwrap().center();
     let target = point(resize.x + px(60.0), resize.y);
     window.simulate_mouse_down(resize, MouseButton::Left, Modifiers::default());
     window.simulate_mouse_move(target, Some(MouseButton::Left), Modifiers::default());
@@ -299,24 +300,16 @@ fn session_manager_selects_connects_filters_collapses_and_resizes(cx: &mut TestA
     assert_eq!(widened.size.width, px(DEFAULT_WIDTH + 60.0));
     window.simulate_mouse_up(target, MouseButton::Left, Modifiers::default());
     draw(&mut window);
-    assert!(workspace.read_with(&window, |workspace, _| workspace.session_manager.resizing.is_none()));
+    assert!(workspace.read_with(&window, |workspace, _| workspace.sidebar_resizing.is_none()));
 
     let close = window.debug_bounds("session-manager-close").unwrap();
     window.simulate_click(close.center(), Modifiers::default());
     draw(&mut window);
     assert!(window.debug_bounds("session-manager-panel").is_none());
-    assert!(window.debug_bounds("session-manager-slot").is_none());
+    assert!(workspace.read_with(&window, |workspace, _| workspace.sidebar_collapsed));
     let toggle = window.debug_bounds("toggle-session-manager").expect("toolbar entry point");
     window.simulate_click(toggle.center(), Modifiers::default());
     draw(&mut window);
     assert!(window.debug_bounds("session-manager-panel").is_some());
-
-    workspace.update(&mut window, |workspace, cx| {
-        workspace.tabs_position = pebrel_settings::TabsPositionName::Top;
-        cx.notify();
-    });
-    draw(&mut window);
-    assert!(window.debug_bounds("session-manager-panel").is_some());
-    assert!(window.debug_bounds("toggle-session-manager").is_some());
 }
 

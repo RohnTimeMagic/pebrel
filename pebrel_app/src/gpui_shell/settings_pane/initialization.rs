@@ -125,13 +125,6 @@ impl SettingsPane {
             cx,
         );
         add_select(
-            "tabs_position",
-            &["sidebar", "top"],
-            runtime.tabs_position.settings_value(),
-            window,
-            cx,
-        );
-        add_select(
             "tab_reveal",
             &["slide", "instant"],
             runtime.tab_reveal.settings_value(),

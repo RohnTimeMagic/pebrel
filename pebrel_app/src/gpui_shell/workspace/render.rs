@@ -18,7 +18,6 @@ impl Render for NebulaWorkspace {
         let card_style = crate::gpui_shell::theme::PaneCardStyle::current(cx);
         let window_backdrop = self.window_backdrop.clone();
         let draw_file_divider = self.side_panel.open;
-        self.dismiss_hidden_sidebar_group_menu(window, cx);
         self.cancel_hidden_split_drag(cx);
         let sidebar_logo_target_px =
             (TAB_LABEL_ICON_SIZE * window.scale_factor()).round().max(1.0) as u32;
@@ -78,13 +77,10 @@ impl Render for NebulaWorkspace {
                 .is_some_and(|(pane, _)| pane.read(cx).wallpaper_peeking());
         let settings_wallpaper =
             settings_content && crate::gpui_shell::wallpaper::settings_wallpaper_visible(cx);
-        let top_tabs = self.tabs_position == pebrel_settings::TabsPositionName::Top;
         let reader_focus = self.reader_focus_active(cx);
         let session_manager_visible =
             self.visible_session_manager_width(window, cx) > 0.0;
-        let sidebar_collapsed =
-            self.settings_restore_sidebar_collapsed.unwrap_or(self.sidebar_collapsed);
-        let wallpaper_sidebar = (!top_tabs && !reader_focus && !sidebar_collapsed)
+        let wallpaper_sidebar = session_manager_visible
             .then(|| self.effective_sidebar_width(window));
         let workspace_strip = self
             .window_backdrop
@@ -156,7 +152,6 @@ impl Render for NebulaWorkspace {
             .on_mouse_move(cx.listener(|this, event, window, cx| {
                 this.update_details_panel_resize(event, window, cx);
                 this.update_left_sidebar_resize(event, window, cx);
-                this.update_session_manager_resize(event, window, cx);
                 this.continue_pending_tab_drag(event, window, cx);
             }))
             // 旧壳在窗口级 mouse-up 无条件结束 tab drag。这里必须走 capture：
@@ -167,7 +162,6 @@ impl Render for NebulaWorkspace {
                 }
                 if this.finish_details_panel_resize(cx)
                     || this.finish_left_sidebar_resize(cx)
-                    || this.finish_session_manager_resize(cx)
                 {
                     cx.stop_propagation();
                     return;
@@ -194,9 +188,7 @@ impl Render for NebulaWorkspace {
                 if this.settings_open {
                     return;
                 }
-                this.sidebar_collapsed = !this.sidebar_collapsed;
-                this.sidebar_fold_armed = !tab_reveal_instant(cx);
-                cx.notify();
+                this.toggle_sidebar(cx);
             }))
             .on_action(cx.listener(|this, _: &recipes::OpenLayoutRecipes, window, cx| {
                 this.open_layout_recipes(window, cx);
@@ -338,9 +330,6 @@ impl Render for NebulaWorkspace {
                     .min_h_0()
                     .when(!settings_active && !reader_focus && session_manager_visible, |row| {
                         row.child(self.render_session_manager_slot(window, cx))
-                    })
-                    .when(!top_tabs && !settings_active && !reader_focus, |row| {
-                        row.child(self.render_sidebar_slot(window, cx))
                     })
                     .child(if settings_active {
                         div().flex_1().min_w_0().children(content).into_any_element()
@@ -486,8 +475,6 @@ impl Render for NebulaWorkspace {
             .children(self.render_left_sidebar_resize_handle(window, cx))
             .children(self.render_details_panel_resize_handle(window, cx))
             .children(self.render_details_panel_resize_overlay(cx))
-            .children(self.render_session_manager_resize_overlay(cx))
-            .children(self.tabs_scrollbar_drag_overlay(cx))
             .child(self.pane_drag_capture(cx))
             .children(self.pane_drag_overlay(cx))
             .children(self.split_drag_visual(cx))
@@ -524,7 +511,6 @@ impl Render for NebulaWorkspace {
                 root.child(menu)
             })
             .when_some(self.render_tab_context_menu(), |root, menu| root.child(menu))
-            .children(self.render_sidebar_group_menu(cx))
             .when_some(self.render_launcher_context_menu(), |root, menu| root.child(menu))
             .when_some(self.render_selection_context_menu(), |root, menu| {
                 root.child(menu)

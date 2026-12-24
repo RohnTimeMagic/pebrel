@@ -33,7 +33,6 @@ pub(super) struct ManualSshLabel {
 struct SavedSshIdentity {
     label: Option<String>,
     target: String,
-    folder_path: Option<String>,
 }
 
 fn active_ssh_profiles_dir() -> std::path::PathBuf {
@@ -55,8 +54,7 @@ fn saved_ssh_identity(destination: &str, directory: &std::path::Path) -> Option<
         .map(|label| label.trim().to_owned())
         .filter(|label| !label.is_empty());
     let target = profiles.connection_destination(destination).to_owned();
-    let folder_path = profiles.host_folder_path(destination);
-    Some(SavedSshIdentity { label, target, folder_path })
+    Some(SavedSshIdentity { label, target })
 }
 
 fn ssh_label(destination: Option<&str>, directory: &std::path::Path) -> Option<String> {
@@ -141,26 +139,12 @@ impl TerminalView {
             Some(identity) => {
                 self.ssh_label = identity.label;
                 self.ssh_target = Some(identity.target);
-                self.ssh_folder_path = identity.folder_path;
             },
             None => {
                 self.ssh_label = None;
                 self.ssh_target = None;
-                self.ssh_folder_path = None;
             },
         }
-    }
-
-    /// `Some(Some(path))` for a saved SSH folder, `Some(None)` for an SSH tab
-    /// without a folder (including typed SSH), and `None` for a local tab.
-    pub(crate) fn ssh_grouping(&self) -> Option<Option<&str>> {
-        if self.ssh_destination.is_some() {
-            return Some(self.ssh_folder_path.as_deref());
-        }
-        if self.manual_ssh_label.is_some() || self.running_program.as_deref() == Some("ssh") {
-            return Some(None);
-        }
-        None
     }
 
     /// 展示用的连接目标：副本的 `ssh_destination` 是内部身份，界面显示真实地址。
@@ -337,27 +321,11 @@ mod tests {
         let identity = saved_ssh_identity("pebrel-host-copy", directory.path()).unwrap();
         assert_eq!(identity.label.as_deref(), Some("Rocky-56.20"));
         assert_eq!(identity.target, "sre@192.168.56.20");
-        assert_eq!(identity.folder_path, None);
         assert_eq!(
             saved_ssh_identity("sre@192.168.56.20", directory.path())
                 .map(|identity| identity.target),
             Some("sre@192.168.56.20".into())
         );
-    }
-
-    #[test]
-    fn saved_folder_path_is_cached_for_sidebar_grouping() {
-        let directory = tempfile::tempdir().unwrap();
-        let mut profiles = crate::ssh_profiles::SshProfiles::default();
-        let mut host = profiles.for_destination("root@192.0.2.10");
-        host.label = Some("SG-1".into());
-        profiles.upsert(host);
-        let personal = profiles.create_folder(None, "个人").unwrap();
-        let testing = profiles.create_folder(Some(&personal), "测试").unwrap();
-        profiles.move_host("root@192.0.2.10", Some(&testing)).unwrap();
-        profiles.save(&directory.path().join("ssh_profiles.json")).unwrap();
-        let identity = saved_ssh_identity("root@192.0.2.10", directory.path()).unwrap();
-        assert_eq!(identity.folder_path.as_deref(), Some("个人 / 测试"));
     }
 
     #[test]

@@ -478,7 +478,6 @@ impl TerminalView {
             port_forward_task: None,
             ssh_label: None,
             ssh_target: None,
-            ssh_folder_path: None,
             manual_ssh_label: None,
             exec_context,
             ssh_stage: None,

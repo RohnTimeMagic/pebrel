@@ -30,7 +30,6 @@ fn open_workspace(
             )
         });
         workspace.update(cx, |workspace, cx| {
-            workspace.tabs_position = pebrel_settings::TabsPositionName::Top;
             for index in 0..count {
                 let path = directory.path().join(format!("tab-{index}.txt"));
                 std::fs::write(&path, "fixture\n").unwrap();
@@ -51,7 +50,6 @@ fn open_workspace(
     window.run_until_parked();
     window.simulate_resize(gpui::size(px(1280.0), px(900.0)));
     workspace_out.as_ref().unwrap().update(window, |workspace, cx| {
-        workspace.tabs_position = pebrel_settings::TabsPositionName::Top;
         workspace.sync_settings_layout(false);
         cx.notify();
     });
@@ -85,7 +83,6 @@ fn numbered_tab_shortcuts() -> [&'static str; 2] {
 fn settings_sidebar_is_flush_with_the_titlebar_and_gear_closes_the_page(cx: &mut TestAppContext) {
     let (_directory, workspace, mut cx) = open_workspace(1, cx);
     workspace.update(&mut cx, |workspace, cx| {
-        workspace.tabs_position = pebrel_settings::TabsPositionName::Sidebar;
         workspace.sync_settings_layout(true);
         cx.notify();
     });
@@ -138,7 +135,6 @@ fn clicking_settings_parent_collapses_and_reopens_its_children(cx: &mut TestAppC
 fn switching_top_tabs_keeps_settings_reachable_until_explicit_close(cx: &mut TestAppContext) {
     let (_directory, workspace, mut cx) = open_workspace(2, cx);
     let settings_id = workspace.read_with(&cx, |workspace, _| {
-        assert_eq!(workspace.tabs_position, pebrel_settings::TabsPositionName::Top);
         assert_eq!(workspace.top_tab_count(), 3);
         workspace.settings_surface.as_ref().unwrap().0.entity_id()
     });
@@ -201,16 +197,11 @@ fn settings_survives_overflow_and_layout_changes(cx: &mut TestAppContext) {
     let (_directory, workspace, mut cx) = open_workspace(12, cx);
     cx.simulate_resize(gpui::size(px(760.0), px(900.0)));
     cx.simulate_keystrokes(numbered_tab_shortcuts()[0]);
-    for position in
-        [pebrel_settings::TabsPositionName::Sidebar, pebrel_settings::TabsPositionName::Top]
-    {
-        workspace.update(&mut cx, |workspace, cx| {
-            workspace.tabs_position = position;
-            workspace.sync_settings_layout(false);
-            cx.notify();
-        });
-        assert_eq!(workspace.read_with(&cx, |workspace, _| workspace.top_tab_count()), 13);
-    }
+    workspace.update(&mut cx, |workspace, cx| {
+        workspace.sync_settings_layout(false);
+        cx.notify();
+    });
+    assert_eq!(workspace.read_with(&cx, |workspace, _| workspace.top_tab_count()), 13);
     cx.simulate_keystrokes("ctrl-shift-tab");
     let settings = tab_bounds("top-tab-12", &mut cx);
     assert!(settings.origin.x >= px(0.0) && settings.right() <= px(760.0));
@@ -223,13 +214,12 @@ fn instant_slide_animation_keeps_the_side_panel_static(cx: &mut TestAppContext) 
     // With the slide animation off, folding the main sidebar for the settings
     // page must not arm the fold animation: the column snaps into place.
     workspace.update(&mut cx, |workspace, cx| {
-        workspace.tabs_position = pebrel_settings::TabsPositionName::Sidebar;
         workspace.settings_open = true;
         workspace.sidebar_collapsed = false;
         workspace.sync_settings_layout(true);
     });
     workspace.read_with(&cx, |workspace, _| {
-        assert!(workspace.sidebar_collapsed, "sidebar mode folds for settings");
+        assert!(workspace.sidebar_collapsed, "settings folds the left rail");
         assert!(!workspace.sidebar_fold_armed, "instant: fold animation not armed");
     });
     // The default slide mode keeps arming the fold as before.
@@ -263,58 +253,49 @@ fn closing_last_regular_tab_keeps_settings_until_it_is_closed(cx: &mut TestAppCo
 
 #[gpui::test]
 fn density_changes_real_tab_bounds_and_sidebar_drag_pitch(cx: &mut TestAppContext) {
-    use pebrel_settings::{DensityName, TabsPositionName};
+    use pebrel_settings::DensityName;
 
     let (_directory, workspace, mut cx) = open_workspace(8, cx);
     click_tab("top-tab-0", &mut cx);
-    for position in [TabsPositionName::Sidebar, TabsPositionName::Top] {
-        for (density, height, gap, title_height) in [
-            (DensityName::Standard, 34.0, 8.0, 48.0),
-            (DensityName::Compact, 32.0, 4.0, 48.0),
-            (DensityName::Standard, 34.0, 8.0, 48.0),
-        ] {
-            workspace.update(&mut cx, |workspace, cx| {
-                workspace.tabs_position = position;
-                workspace.density = density;
-                workspace.sync_settings_layout(tab_reveal_instant(cx));
-                workspace.reveal_active_tab(cx);
-                cx.notify();
-            });
-            cx.run_until_parked();
-            let sidebar = position == TabsPositionName::Sidebar;
-            let first = tab_bounds(if sidebar { "sidebar-tab-0" } else { "top-tab-0" }, &mut cx);
-            let second = tab_bounds(if sidebar { "sidebar-tab-1" } else { "top-tab-1" }, &mut cx);
-            let native = cx.update(|window, _| crate::platform::window_chrome::layout(window));
-            let title = tab_bounds("workspace-titlebar", &mut cx);
-            if !sidebar && native.is_some_and(|layout| layout.native_controls_visible) {
-                // A one-pixel bottom border can shift the content center by half a pixel.
-                for tab in [first, second] {
-                    assert!((tab.center().y - title.center().y).abs() <= px(0.5));
-                    assert!((tab.bottom() - title.bottom()).abs() <= px(1.0));
-                }
-            } else {
-                assert_eq!(f32::from(first.size.height), height);
-                assert_eq!(f32::from(second.size.height), height);
+    for (density, height, gap, title_height) in [
+        (DensityName::Standard, 34.0, 8.0, 48.0),
+        (DensityName::Compact, 32.0, 4.0, 48.0),
+        (DensityName::Standard, 34.0, 8.0, 48.0),
+    ] {
+        workspace.update(&mut cx, |workspace, cx| {
+            workspace.density = density;
+            workspace.sync_settings_layout(tab_reveal_instant(cx));
+            workspace.reveal_active_tab(cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let first = tab_bounds("top-tab-0", &mut cx);
+        let second = tab_bounds("top-tab-1", &mut cx);
+        let native = cx.update(|window, _| crate::platform::window_chrome::layout(window));
+        let title = tab_bounds("workspace-titlebar", &mut cx);
+        if native.is_some_and(|layout| layout.native_controls_visible) {
+            // A one-pixel bottom border can shift the content center by half a pixel.
+            for tab in [first, second] {
+                assert!((tab.center().y - title.center().y).abs() <= px(0.5));
+                assert!((tab.bottom() - title.bottom()).abs() <= px(1.0));
             }
-            if sidebar {
-                assert_eq!(f32::from(second.top() - first.top()), height + gap);
-            }
-            assert_eq!(
-                f32::from(title.size.height),
-                native.map_or(title_height, |layout| layout.height)
-            );
-
-            // Padding belongs to the tab's actual click target in either density.
-            let point = gpui::point(second.left() + px(8.0), second.bottom() - px(2.0));
-            cx.simulate_click(point, Modifiers::default());
-            workspace.read_with(&cx, |workspace, _| assert_eq!(workspace.active, 1));
-            if sidebar {
-                cx.simulate_mouse_down(point, gpui::MouseButton::Left, Modifiers::default());
-                workspace.read_with(&cx, |workspace, _| {
-                    assert_eq!(workspace.tab_drag.as_ref().unwrap().pitch, height + gap);
-                });
-                cx.simulate_mouse_up(point, gpui::MouseButton::Left, Modifiers::default());
-            }
+        } else {
+            assert_eq!(f32::from(first.size.height), height);
+            assert_eq!(f32::from(second.size.height), height);
         }
+        assert_eq!(
+            f32::from(title.size.height),
+            native.map_or(title_height, |layout| layout.height)
+        );
+
+        // Padding belongs to the tab's actual click target in either density.
+        let point = gpui::point(second.left() + px(8.0), second.bottom() - px(2.0));
+        cx.simulate_click(point, Modifiers::default());
+        workspace.read_with(&cx, |workspace, _| assert_eq!(workspace.active, 1));
+        cx.simulate_mouse_down(point, gpui::MouseButton::Left, Modifiers::default());
+        workspace.read_with(&cx, |workspace, _| {
+            assert_eq!(workspace.tab_drag.as_ref().unwrap().pitch, height + gap);
+        });
+        cx.simulate_mouse_up(point, gpui::MouseButton::Left, Modifiers::default());
     }
 }

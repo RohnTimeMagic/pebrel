@@ -1,5 +1,4 @@
 use gpui::{App, AppContext as _, Context, Entity, Focusable as _, Window};
-use pebrel_settings::TabsPositionName;
 
 use crate::gpui_shell::prelude::IconName;
 
@@ -13,11 +12,10 @@ mod ui_tests;
 
 fn sidebar_state(
     settings_open: bool,
-    position: TabsPositionName,
     collapsed: bool,
     restore: Option<bool>,
 ) -> (bool, Option<bool>) {
-    if settings_open && super::settings_should_fold_sidebar(position) {
+    if settings_open {
         (true, Some(restore.unwrap_or(collapsed)))
     } else {
         (restore.unwrap_or(collapsed), None)
@@ -66,8 +64,7 @@ impl NebulaWorkspace {
     }
 
     /// Open Settings as a window-level page while preserving the active tab.
-    /// Side-tab mode folds its real left rail; top-tab mode has no such rail,
-    /// so touching `sidebar_collapsed` there would only create hidden state.
+    /// The left rail folds for the page and its previous state is restored on close.
     pub(super) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.settings_open {
             if let Some((view, _)) = self.settings_surface.as_ref() {
@@ -135,7 +132,6 @@ impl NebulaWorkspace {
         }
         let (collapsed, restore) = sidebar_state(
             self.settings_open,
-            self.tabs_position,
             self.sidebar_collapsed,
             self.settings_restore_sidebar_collapsed,
         );
@@ -144,7 +140,7 @@ impl NebulaWorkspace {
             self.sidebar_collapsed = collapsed;
             self.sidebar_fold_armed = !sidebar_slide_instant;
         }
-        if self.settings_open && self.tabs_position == TabsPositionName::Top {
+        if self.settings_open {
             self.top_tabs_scroll.scroll_to_item(self.tabs.len());
         }
     }
@@ -226,36 +222,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sidebar_top_sidebar_round_trip_preserves_exclusive_settings() {
-        let mut state = sidebar_state(true, TabsPositionName::Sidebar, false, None);
+    fn opening_settings_folds_the_sidebar_and_closing_restores_it() {
+        let state = sidebar_state(true, false, None);
         assert_eq!(state, (true, Some(false)));
-        state = sidebar_state(true, TabsPositionName::Top, state.0, state.1);
-        assert_eq!(state, (false, None));
-        state = sidebar_state(true, TabsPositionName::Sidebar, state.0, state.1);
-        assert_eq!(state, (true, Some(false)));
-        assert_eq!(
-            sidebar_state(false, TabsPositionName::Sidebar, state.0, state.1),
-            (false, None)
-        );
+        assert_eq!(sidebar_state(false, state.0, state.1), (false, None));
     }
 
     #[test]
-    fn settings_opened_in_top_mode_fold_the_sidebar_after_switching() {
-        let state = sidebar_state(true, TabsPositionName::Top, false, None);
-        assert_eq!(state, (false, None));
-        assert_eq!(
-            sidebar_state(true, TabsPositionName::Sidebar, state.0, state.1),
-            (true, Some(false))
-        );
-    }
-
-    #[test]
-    fn initially_collapsed_sidebar_stays_collapsed_after_repeated_switches() {
-        let mut state = (true, None);
+    fn initially_collapsed_sidebar_stays_collapsed_after_settings_round_trip() {
+        let mut collapsed = true;
+        let mut restore = None;
         for _ in 0..3 {
-            state = sidebar_state(true, TabsPositionName::Sidebar, state.0, state.1);
-            state = sidebar_state(true, TabsPositionName::Top, state.0, state.1);
+            let (next, next_restore) = sidebar_state(true, collapsed, restore);
+            collapsed = next;
+            restore = next_restore;
+            assert!(collapsed);
         }
-        assert_eq!(sidebar_state(false, TabsPositionName::Sidebar, state.0, state.1), (true, None));
+        assert_eq!(sidebar_state(false, collapsed, restore), (true, None));
     }
 }

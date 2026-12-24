@@ -106,7 +106,6 @@ pub(super) fn supports(key: &str) -> bool {
     matches!(
         key,
         "density"
-            | "tabs_position"
             | "tab_reveal"
             | "new_tab_position"
             | "vcs_display"

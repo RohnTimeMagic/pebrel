@@ -85,14 +85,8 @@ impl NebulaWorkspace {
     ) {
         // Validate before activate_tab, which also leaves Settings. Missing
         // numbered tabs must not change the active page or its focus.
-        let top = self.tabs_position == pebrel_settings::TabsPositionName::Top;
-        let count = if top { self.top_tab_count() } else { self.tabs.len() };
-        let Some(index) = action.index_for(count) else { return };
-        if top {
-            self.activate_top_tab(index, window, cx);
-        } else {
-            self.activate_tab(index, window, cx);
-        }
+        let Some(index) = action.index_for(self.top_tab_count()) else { return };
+        self.activate_top_tab(index, window, cx);
         // Selecting the current tab still returns focus from a side panel.
         self.focus_active(window, cx);
     }
@@ -103,29 +97,14 @@ impl NebulaWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.tabs_position == pebrel_settings::TabsPositionName::Top {
-            let len = self.top_tab_count();
-            if len == 0 {
-                return;
-            }
-            let current = if self.settings_open { self.tabs.len() } else { self.active };
-            let next = if next { (current + 1) % len } else { (current + len - 1) % len };
-            self.activate_top_tab(next, window, cx);
-            self.focus_active(window, cx);
-            return;
-        }
-        let len = self.tabs.len();
+        let len = self.top_tab_count();
         if len == 0 {
             return;
         }
-        let ix = if self.settings_open {
-            if next { 0 } else { len - 1 }
-        } else if next {
-            (self.active + 1) % len
-        } else {
-            (self.active + len - 1) % len
-        };
-        self.activate_tab(ix, window, cx);
+        let current = if self.settings_open { self.tabs.len() } else { self.active };
+        let next = if next { (current + 1) % len } else { (current + len - 1) % len };
+        self.activate_top_tab(next, window, cx);
+        self.focus_active(window, cx);
     }
 
     /// Ctrl+Shift+PageUp/PageDown（WT 的 `moveTab forward/backward`）：把活动
@@ -142,11 +121,8 @@ impl NebulaWorkspace {
         }
         let Some(to) = move_target(self.active, self.tabs.len(), right) else { return };
         let from = self.active;
-        if self.tabs_position == pebrel_settings::TabsPositionName::Sidebar {
-            self.sidebar_tab_layout.order = super::sidebar_groups::SidebarTabOrder::Manual;
-        }
         self.move_tab(from, to, window, cx);
-        // 顶栏模式下标签可能刚被挪出可视窗口；侧栏模式同样按整行窗口对齐。
+        // 标签可能刚被挪出可视窗口，滚到活动标签。
         self.reveal_active_tab(cx);
         cx.notify();
     }

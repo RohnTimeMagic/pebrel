@@ -860,7 +860,6 @@ impl SettingsPane {
             "language" => pick!(language),
             "accept" => pick!(accept),
             "completion_style" => pick!(completion_style),
-            "tabs_position" => pick!(tabs_position),
             "tab_reveal" => pick!(tab_reveal),
             "density" => pick!(density),
             "new_tab_position" => pick!(new_tab_position),
@@ -1513,12 +1512,6 @@ impl SettingsPane {
                         language.text(crate::i18n::Message::SettingsPaneKeepTabTitles),
                         help("static_tab_titles", language),
                         self.runtime.static_tab_titles,
-                        cx,
-                    ))
-                    .child(self.select_row(
-                        "tabs_position",
-                        language.pick("标签栏位置", "Tab bar position"),
-                        help("tabs_position", language),
                         cx,
                     ))
                     .child(self.select_row(
