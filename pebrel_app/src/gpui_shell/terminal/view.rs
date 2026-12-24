@@ -543,6 +543,7 @@ pub struct TerminalView {
     editor_query_task: Option<gpui::Task<()>>,
     ghost_enabled: bool,
     completion_style: crate::display::CompletionStyle,
+    inline_shell_tab: bool,
     /// BEL 后暂停侧栏转圈，直到用户再往 PTY 打字（旧壳 `awaiting_input`）。
     awaiting_input: bool,
     /// 上一条命令的退出码非 0（OSC 133;D 报的）。下一条命令起跑即作废
@@ -635,6 +636,7 @@ impl TerminalView {
                 self.cursor_blink_tick = None;
                 self.cursor_visible = true;
                 self.output_trailing_frame = None;
+                self.native_results.prune_hidden(cx);
                 self.schedule_history_compaction(cx);
                 // 隐藏即输出帧时间线的终结：恢复可见后的第一批输出按「无上一
                 // 帧」立即渲染。不清的话，快速翻转（隐藏不足 8ms）会让恢复后
@@ -1136,6 +1138,7 @@ impl TerminalView {
     /// 的并发，持续输出流仍近似逐帧——这里的下限才是风暴期的节流阀。
     fn schedule_output_frame(&mut self, cx: &mut Context<Self>) {
         if !self.output_visible {
+            self.native_results.prune_hidden(cx);
             if self.history_compaction.is_none() {
                 self.schedule_history_compaction(cx);
             }
@@ -1266,6 +1269,7 @@ impl TerminalView {
         let cursor_style_changed = self.default_cursor_style != default_cursor_style;
         self.ghost_enabled = settings.ghost;
         self.completion_style = settings.completion_style;
+        self.inline_shell_tab = settings.inline_shell_tab;
         // 样式/开关热切换即作废当前提示：缓存键留着会挡住新样式的首次重算。
         self.suggestion_task = None;
         self.suggest.clear_completion_hints();
@@ -1626,8 +1630,7 @@ impl TerminalView {
         }
     }
 
-    /// 截住组件 Root 的 Tab 焦点遍历后回灌既有终端按键路径；有补齐时只接受补齐，
-    /// 否则仍由原编码器发送 Tab，避免产生第二套按键语义。
+    /// 将组件 Root 的 Tab 焦点遍历回灌终端按键路径，未被补全接管时走当前协议编码。
     fn dispatch_terminal_tab(&mut self, shift: bool, window: &mut Window, cx: &mut Context<Self>) {
         let mut modifiers = gpui::Modifiers::default();
         modifiers.shift = shift;
