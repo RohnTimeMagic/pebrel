@@ -779,6 +779,7 @@ impl NebulaWorkspace {
             if cx.theme().is_dark() { (0.16, 0.34) } else { (0.14, 0.30) };
         let reader_focus = self.reader_focus_active(cx);
         let sidebar_visible = !self.sidebar_collapsed && !reader_focus;
+        let manager_w = self.visible_session_manager_width(window, cx);
         let sidebar_icon = if sidebar_visible {
             Icon::new(Icon::empty()).path(crate::gpui_shell::assets::nav::SIDEBAR_EXPANDED)
         } else {
@@ -787,8 +788,8 @@ impl NebulaWorkspace {
         let language = crate::gpui_shell::config::ui_language(cx);
         let port_forward_button = self.render_port_forward_button(cx);
         let broadcast_button = self.render_toolbar_broadcast(cx);
+        let session_manager_button = self.render_session_manager_toggle(settings_active, cx);
         let left_tools = h_flex()
-            .debug_selector(|| "titlebar-left-tools".into())
             .gap(px(8.0))
             .flex_shrink_0()
             .occlude()
@@ -806,6 +807,7 @@ impl NebulaWorkspace {
                         cx.notify();
                     })),
             )
+            .child(session_manager_button)
             .child(
                 toolbar_button("open-settings", IconName::Settings, false)
                     .debug_selector(|| "open-settings".into())
@@ -823,18 +825,22 @@ impl NebulaWorkspace {
                         this.toggle_settings(window, cx);
                     })),
             );
-        let left = h_flex().child(left_tools);
-        // Two 32px buttons and their 8px gap still fit when the sidebar is hidden.
+        let left = h_flex()
+            .debug_selector(|| "titlebar-left-tools".into())
+            .child(left_tools);
+        // Three 32px buttons and their 8px gaps still fit when the sidebar is hidden.
         // A narrow window may shrink the reserved width before crowding the right tools.
         let fit_sidebar = move |left: gpui::Div, width: f32| {
-            left.w(px((width - leading_inset).max(72.0))).min_w(px(72.0))
+            let boundary = width + manager_w;
+            left.w(px((boundary - leading_inset).max(112.0))).min_w(px(112.0))
         };
+        let sidebar_w = self.effective_sidebar_width(window);
         let left = if settings_active || reader_focus {
             left.into_any_element()
         } else if let Some(widths) = self.sidebar_fold_widths(window, cx) {
             self.animate_sidebar_width(left, "sidebar-title-fold", widths, fit_sidebar)
-        } else if sidebar_visible {
-            fit_sidebar(left, self.effective_sidebar_width(window)).into_any_element()
+        } else if sidebar_visible || manager_w > 0.0 {
+            fit_sidebar(left, if sidebar_visible { sidebar_w } else { 0.0 }).into_any_element()
         } else {
             left.into_any_element()
         };

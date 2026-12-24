@@ -35,10 +35,10 @@ const TOP_TAB_MIN_W: f32 = 160.0;
 const TOP_TAB_MAX_W: f32 = 220.0;
 const TOP_TAB_GAP: f32 = 4.0;
 const TOP_TAB_STATUS_W: f32 = 28.0;
-/// 标题栏中不属于 tab 视口的固定预算：左内边距、五枚 32px 操作按钮、
+/// 标题栏中不属于 tab 视口的固定预算：左内边距、六枚 32px 操作按钮、
 /// 三枚 34px 窗口按钮和平台右边距。可拖拽空白按窗口宽度单独预留。
 const TOP_TAB_CHROME_W: f32 = TOP_TAB_LEFT_INSET
-    + 32.0 * 5.0
+    + 32.0 * 6.0
     + 34.0 * 3.0
     + crate::platform::window_chrome::RIGHT_CONTROLS_INSET;
 const TOP_TAB_DRAG_RESERVE_WIDE: f32 = 72.0;
@@ -58,14 +58,20 @@ struct TopTabStripMetrics {
     viewport_w: f32,
 }
 
-fn top_tab_strip_metrics(window_w: f32, port_forward: bool, count: usize) -> TopTabStripMetrics {
+fn top_tab_strip_metrics_with_leading(
+    window_w: f32,
+    leading_w: f32,
+    port_forward: bool,
+    count: usize,
+) -> TopTabStripMetrics {
     let floor = super::windowing::startup_geometry::WINDOW_MIN_WIDTH;
     let narrow_t = ((window_w - floor) / (TOP_TAB_NARROW_BREAKPOINT - floor)).clamp(0.0, 1.0);
     let drag_reserve = TOP_TAB_DRAG_RESERVE_NARROW
         + (TOP_TAB_DRAG_RESERVE_WIDE - TOP_TAB_DRAG_RESERVE_NARROW) * narrow_t;
     let min_tab_w = TOP_TAB_NARROW_MIN_W + (TOP_TAB_MIN_W - TOP_TAB_NARROW_MIN_W) * narrow_t;
     let port_forward_w = if port_forward { 32.0 } else { 0.0 };
-    let capacity_w = (window_w - TOP_TAB_CHROME_W - drag_reserve - port_forward_w).max(1.0);
+    let capacity_w =
+        (window_w - TOP_TAB_CHROME_W - leading_w - drag_reserve - port_forward_w).max(1.0);
     let gap_w = TOP_TAB_GAP * count.saturating_sub(1) as f32;
     let tab_w = tab_width((capacity_w - gap_w).max(min_tab_w), count, min_tab_w);
     let strip_w = tab_strip_width(tab_w, count);
@@ -76,6 +82,11 @@ fn top_tab_strip_metrics(window_w: f32, port_forward: bool, count: usize) -> Top
         strip_w.min(capacity_w)
     };
     TopTabStripMetrics { tab_w, strip_w, overflow, viewport_w }
+}
+
+#[cfg(test)]
+fn top_tab_strip_metrics(window_w: f32, port_forward: bool, count: usize) -> TopTabStripMetrics {
+    top_tab_strip_metrics_with_leading(window_w, 0.0, port_forward, count)
 }
 
 fn tab_width(viewport_w: f32, count: usize, min_tab_w: f32) -> f32 {
@@ -169,6 +180,8 @@ impl NebulaWorkspace {
             px(super::tab_scroll::tab_row_height(self.density)).into()
         };
         let language = crate::gpui_shell::config::ui_language(cx);
+        let manager_w = self.visible_session_manager_width(window, cx);
+        let session_manager_button = self.render_session_manager_toggle(settings_active, cx);
         let port_forward_button = self.render_port_forward_button(cx);
         let theme = cx.theme();
         let muted = theme.muted_foreground;
@@ -186,8 +199,9 @@ impl NebulaWorkspace {
         let metadata_family = theme.mono_font_family.clone();
         let label_px = settings.map(|settings| settings.ui_font_size_px).unwrap_or(15.0);
         let TopTabStripMetrics { tab_w, strip_w, overflow, viewport_w: tab_viewport_w } =
-            top_tab_strip_metrics(
+            top_tab_strip_metrics_with_leading(
                 f32::from(window.viewport_size().width),
+                manager_w,
                 port_forward_button.is_some(),
                 self.top_tab_count(),
             );
@@ -643,6 +657,7 @@ impl NebulaWorkspace {
                             })),
                     )
                     .when_some(port_forward_button, |controls, button| controls.child(button))
+                    .child(session_manager_button)
                     .child(self.render_right_sidebar_button(settings_active, cx)),
             )
             .into_any_element()
@@ -682,16 +697,19 @@ impl NebulaWorkspace {
         if self.tabs_position != pebrel_settings::TabsPositionName::Top {
             return;
         }
-        let TopTabStripMetrics { tab_w, strip_w, overflow, viewport_w } = top_tab_strip_metrics(
-            f32::from(window.viewport_size().width),
-            self.active_ready_ssh_view(cx).is_some(),
-            self.top_tab_count(),
-        );
+        let manager_w = self.visible_session_manager_width(window, cx);
+        let TopTabStripMetrics { tab_w, strip_w, overflow, viewport_w } =
+            top_tab_strip_metrics_with_leading(
+                f32::from(window.viewport_size().width),
+                manager_w,
+                self.active_ready_ssh_view(cx).is_some(),
+                self.top_tab_count(),
+            );
         if !overflow {
             return;
         }
-        // 视口左缘 = 左内边距 + 左侧翻页按钮。
-        let left = TOP_TAB_LEFT_INSET + TOP_TAB_NUDGE_W;
+        // 视口左缘 = 左内边距 + 会话管理器宽度 + 左侧翻页按钮。
+        let left = TOP_TAB_LEFT_INSET + manager_w + TOP_TAB_NUDGE_W;
         let right = left + viewport_w;
         let dir = if pointer_x <= left + TOP_TAB_EDGE_BAND {
             -1.0
@@ -761,7 +779,7 @@ mod tests {
         assert!(!single.overflow);
         assert!(single.viewport_w >= TOP_TAB_NARROW_MIN_W);
         let right_inset = crate::platform::window_chrome::RIGHT_CONTROLS_INSET;
-        assert_eq!(single.viewport_w + right_inset, 154.0);
+        assert_eq!(single.viewport_w + right_inset, 122.0);
 
         let ssh = top_tab_strip_metrics(440.0, true, 4);
         assert!(ssh.overflow);

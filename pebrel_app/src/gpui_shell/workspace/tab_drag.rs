@@ -120,7 +120,10 @@ impl NebulaWorkspace {
     }
 
     pub(super) fn pointer_drag_active(&self) -> bool {
-        self.tab_drag.is_some() || self.sidebar_resizing.is_some() || self.details_panel_resizing()
+        self.tab_drag.is_some()
+            || self.sidebar_resizing.is_some()
+            || self.details_panel_resizing()
+            || self.session_manager.resizing.is_some()
     }
 
     /// 窗口级裸释放/移动监听（canvas 作为 paint 钩子注册 `Window::on_mouse_event`）：
@@ -157,6 +160,7 @@ impl NebulaWorkspace {
                     workspace.update(cx, |this, cx| {
                         this.update_left_sidebar_resize(event, window, cx);
                         this.update_details_panel_resize(event, window, cx);
+                        this.update_session_manager_resize(event, window, cx);
                         this.update_tab_drag(event, window, cx);
                     });
                 });
@@ -171,6 +175,7 @@ impl NebulaWorkspace {
                     workspace.update(cx, |this, cx| {
                         if this.finish_left_sidebar_resize(cx)
                             | this.finish_details_panel_resize(cx)
+                            | this.finish_session_manager_resize(cx)
                         {
                             cx.stop_propagation();
                             return;

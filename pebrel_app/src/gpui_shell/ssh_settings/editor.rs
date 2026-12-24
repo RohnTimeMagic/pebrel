@@ -350,6 +350,7 @@ impl SettingsPane {
         let language = crate::gpui_shell::config::ui_language(cx);
         let username = self.ssh_username_control(window, cx);
         let authentication = self.ssh_editor_authentication(window, cx);
+        let organization_fields = self.host_organization_fields(window, cx);
         let theme = cx.theme();
         let validation = self.ssh_status.as_ref().and_then(|status| match status {
             SshStatus::Validation(error) => Some(*error),
@@ -381,7 +382,7 @@ impl SettingsPane {
                         cx,
                     )),
             )
-            .child(self.host_organization_fields(window, cx))
+            .child(organization_fields)
             .child(
                 h_flex()
                     .mt_5()

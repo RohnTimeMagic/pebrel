@@ -221,6 +221,8 @@ pub(in crate::gpui_shell) enum SshStatus {
     LibraryProcessing,
     LibraryReloaded,
     LibraryExported,
+    StorageUpdated(String),
+    StorageReset,
     LibraryImported { added: usize, skipped: usize },
     LibraryImportedPartial { added: usize, error: String },
     Saved(String),
@@ -271,6 +273,16 @@ impl SshStatus {
             Self::LibraryProcessing => language.text(crate::i18n::Message::HostsProcessing).to_owned(),
             Self::LibraryReloaded => language.text(crate::i18n::Message::HostsReloaded).to_owned(),
             Self::LibraryExported => language.text(crate::i18n::Message::HostsExported).to_owned(),
+            Self::StorageUpdated(path) => format!(
+                "{}: {path}",
+                language.pick("SSH 会话保存位置已更新", "SSH session location updated")
+            ),
+            Self::StorageReset => language
+                .pick(
+                    "已恢复默认 SSH 会话保存位置",
+                    "Restored the default SSH session location",
+                )
+                .into(),
             Self::LibraryImported { added, skipped } => language.format(crate::i18n::Message::HostsImported,
                 &[("added", &added.to_string()), ("skipped", &skipped.to_string())]),
 

@@ -411,6 +411,8 @@ pub struct TerminalView {
     pub(crate) port_forwards: Vec<crate::ssh_session::LocalForward>,
     pub(crate) port_forward_task: Option<gpui::Task<()>>,
     ssh_label: Option<String>,
+    /// Display path of the saved SSH folder, cached with the host label.
+    pub(crate) ssh_folder_path: Option<String>,
     /// 副本的真实连接地址；普通主机与 `ssh_destination` 相同。
     pub(crate) ssh_target: Option<String>,
     /// Cached host name for the outer SSH connection typed into a local pane.

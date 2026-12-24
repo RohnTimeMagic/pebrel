@@ -20,7 +20,7 @@ use sha2::{Digest as _, Sha256};
 use crate::i18n::{Message, UiLanguage};
 use crate::update_check::UpdateAsset;
 
-const RELEASE_DOWNLOAD_PREFIX: &str = "https://github.com/Kuddev/pebrel/releases/download/";
+const RELEASE_DOWNLOAD_PREFIX: &str = "https://github.com/RohnTimeMagic/pebrel/releases/download/";
 const LEGACY_RELEASE_DOWNLOAD_PREFIX: &str = "https://github.com/Kuddev/nebula/releases/download/";
 const MAX_INSTALLER_BYTES: u64 = 512 * 1024 * 1024;
 const DOWNLOAD_CHUNK_BYTES: usize = 64 * 1024;
@@ -701,7 +701,11 @@ mod tests {
                 original.download_url.replace("github.com/", "github.com.evil.invalid/"),
                 original.download_url.replace("https://", "http://"),
                 format!("{}?download=1", original.download_url),
-                original.download_url.replace("Kuddev/pebrel/", "elsewhere/pebrel/"),
+                original.download_url.replace("RohnTimeMagic/pebrel/", "elsewhere/pebrel/"),
+                format!(
+                    "https://github.com/Kuddev/pebrel/releases/download/v1.6.0/{}",
+                    original.name
+                ),
             ] {
                 let mut candidate = original.clone();
                 candidate.download_url = url;

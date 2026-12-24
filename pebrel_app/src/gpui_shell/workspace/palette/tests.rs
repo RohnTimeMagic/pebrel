@@ -36,6 +36,8 @@ fn command_palette_labels_follow_the_active_language(cx: &mut TestAppContext) {
     });
     let workspace = workspace.unwrap();
     window.update(|_, cx| {
+        // Opening a window reloads persisted settings, which follow the host locale by default.
+        cx.update_global::<Settings, _>(|settings, _| settings.ui_language = UiLanguage::EnUs);
         workspace.update(cx, |workspace, cx| {
             let row = |workspace: &NebulaWorkspace, cx: &App, action: PaletteAction| {
                 workspace

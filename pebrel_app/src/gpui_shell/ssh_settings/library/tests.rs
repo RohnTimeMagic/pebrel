@@ -114,7 +114,7 @@ fn prototype_ssh_rows_keep_icon_anchors_and_compact_filter(cx: &mut gpui::TestAp
     cx.simulate_mouse_down(row.center(), MouseButton::Right, gpui::Modifiers::default());
     cx.simulate_mouse_up(row.center(), MouseButton::Right, gpui::Modifiers::default());
     cx.run_until_parked();
-    cx.simulate_keystrokes("down down down down down enter");
+    cx.simulate_keystrokes("down down down down down down enter");
     cx.run_until_parked();
     cx.update(|window, cx| {
         window.refresh();
@@ -156,6 +156,79 @@ fn prototype_ssh_rows_keep_icon_anchors_and_compact_filter(cx: &mut gpui::TestAp
             assert!(pane.filtered_library_hosts(cx).is_empty());
         })
     });
+}
+
+#[cfg(feature = "gpui-test-support")]
+#[gpui::test]
+fn ssh_library_tree_renders_folders_storage_row_and_collapses_hosts(cx: &mut gpui::TestAppContext) {
+    cx.update(|cx| {
+        gpui_component::init(cx);
+        cx.set_global(crate::gpui_shell::config::Settings::load(pebrel_settings::ThemeName::Nord));
+    });
+    let mut pane = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let view = cx.new(|cx| SettingsPane::new(window, cx));
+        view.update(cx, |pane, cx| {
+            pane.manage_launcher_ssh(String::new(), false, window, cx);
+            pane.ssh_delete_confirm = None;
+            pane.ssh_hosts = crate::gpui_shell::ssh_hosts::SshHostLists {
+                saved: vec!["root@a".into(), "root@b".into()],
+                ..Default::default()
+            };
+            for host in ["root@a", "root@b"] {
+                let profile = pane.ssh_hosts.profiles.for_destination(host);
+                pane.ssh_hosts.profiles.upsert(profile);
+            }
+            let personal = pane.ssh_hosts.profiles.create_folder(None, "个人").unwrap();
+            let testing = pane.ssh_hosts.profiles.create_folder(Some(&personal), "测试").unwrap();
+            pane.ssh_hosts.profiles.move_host("root@a", Some(&testing)).unwrap();
+        });
+        pane = Some(view.clone());
+        gpui_component::Root::new(view, window, cx)
+    });
+    let pane = pane.unwrap();
+    cx.simulate_resize(gpui::size(px(1200.0), px(1000.0)));
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    });
+    assert!(cx.debug_bounds("ssh-storage-row").is_some());
+    assert!(cx.debug_bounds("ssh-storage-choose").is_some());
+    assert!(cx.debug_bounds("ssh-storage-reset").is_some());
+    assert!(cx.debug_bounds("ssh-add-folder").is_some());
+    let root_folder = cx.debug_bounds("ssh-folder-row-0").expect("root folder row");
+    let child_folder = cx.debug_bounds("ssh-folder-row-1").expect("child folder row");
+    let nested_host = cx.debug_bounds("ssh-host-row-2").expect("nested host row");
+    let root_host = cx.debug_bounds("ssh-host-row-3").expect("ungrouped host row");
+    assert!(root_folder.bottom() <= child_folder.top());
+    assert!(child_folder.bottom() <= nested_host.top());
+    assert_eq!(root_host.origin.y, nested_host.bottom());
+    let toggle = cx.debug_bounds("ssh-folder-toggle-1").unwrap().center();
+    cx.simulate_click(toggle, gpui::Modifiers::default());
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    });
+    pane.read_with(cx, |pane, _| {
+        assert_eq!(pane.ssh_library.rows.len(), 3);
+        assert!(pane.ssh_library.rows.iter().all(|row| !matches!(
+            row,
+            tree::LibraryRow::Host { host, .. } if host == "root@a"
+        )));
+    });
+    let root_toggle = cx.debug_bounds("ssh-folder-toggle-0").unwrap().center();
+    cx.simulate_click(root_toggle, gpui::Modifiers::default());
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    });
+    pane.read_with(cx, |pane, _| {
+        assert_eq!(pane.ssh_library.rows.len(), 2);
+    });
+    assert!(cx.debug_bounds("ssh-folder-row-1").is_none());
 }
 
 #[test]

@@ -82,6 +82,7 @@ mod residency;
 mod runtime_conversation;
 mod runtime_tabs;
 mod send_to_chat;
+mod session_manager;
 mod session_persistence;
 mod session_recovery;
 pub(crate) mod shell_launch;
@@ -162,25 +163,6 @@ gpui::actions!(
 /// 命令面板 / Shell 选择器罩层的 keymap context。Esc 必须挂在这里，
 /// 不能挂全局：否则 CC/Codex 的终止对话键到不了 PTY。
 const PALETTE_KEY_CONTEXT: &str = "NebulaCommandPalette";
-
-/// 侧栏拖宽热区的宽度。热区中心由 [`sidebar_resize_offset_for`] 决定。
-const SIDEBAR_RESIZE_HANDLE_WIDTH: f32 = 6.0;
-
-/// 侧栏槽位右缘到「用户眼里那条分界」的距离，热区与拖拽换算都用它。
-///
-/// 两种形态的分界不在同一个位置：主题画了竖线（Nord 这类铺满布局，卡缝 0 +
-/// 1px 竖线）时分界就是那条线，它贴在槽位右缘上；没画线的浮起圆角卡（卡缝 8
-/// + 无竖线）里分界是卡缝右侧的卡可见左缘。原来这里写死 8.0 只对后者成立，
-/// Nord 成为出厂默认之后热区整整偏右 7.5px——鼠标停在线上不变形，得往右挪
-/// 半个字符宽才拖得动。
-fn sidebar_resize_offset_for(divider: f32, gutter: f32) -> f32 {
-    if divider > 0.0 { divider * 0.5 } else { gutter }
-}
-
-fn sidebar_resize_visual_offset(cx: &App) -> f32 {
-    let card = crate::gpui_shell::theme::PaneCardStyle::current(cx);
-    sidebar_resize_offset_for(card.divider, card.margin.left)
-}
 
 /// 标题栏里的文件树 / Git 工具必须同时挡住原生拖窗命中和父级拖拽起手。
 /// `occlude` 只屏蔽后方 hitbox，不会阻止 MouseDown 向 `TitleBar` 冒泡。
@@ -634,6 +616,10 @@ pub struct NebulaWorkspace {
     side_panel: crate::display::side_panel::SidePanel,
     side_panel_polling: bool,
     side_panel_anim_armed: bool,
+    /// Independent left-hand SSH session manager; its host snapshot is cached
+    /// and refreshed only on explicit lifecycle events.
+    session_manager: session_manager::SessionManagerState,
+    _session_manager_subscription: Subscription,
     details_panel: details_panel::DetailsPanelState,
     /// Files drawer search reuses the same real GPUI input as the Shell
     /// selector, including caret, selection, clipboard and IME behavior.
@@ -757,6 +743,7 @@ impl NebulaWorkspace {
                 if !active {
                     workspace.cancel_details_panel_resize(cx);
                     workspace.cancel_left_sidebar_resize(cx);
+                    workspace.cancel_session_manager_resize(cx);
                     workspace.cancel_split_drag(cx);
                     workspace.cancel_pane_drag(cx);
                 }
@@ -806,6 +793,9 @@ impl NebulaWorkspace {
             cx.subscribe_in(&command_manager_input, window, Self::on_command_manager_input_event);
         let file_tree_search_subscription =
             cx.subscribe_in(&file_tree_search_input, window, Self::on_file_tree_search_event);
+        let session_manager = session_manager::SessionManagerState::new(window, language, cx);
+        let session_manager_subscription =
+            cx.subscribe_in(&session_manager.search, window, Self::on_session_manager_search_event);
         let mut this = Self {
             tabs: Vec::new(),
             tab_meta: Vec::new(),
@@ -877,6 +867,8 @@ impl NebulaWorkspace {
             side_panel: crate::display::side_panel::SidePanel::new(),
             side_panel_polling: false,
             side_panel_anim_armed: false,
+            session_manager,
+            _session_manager_subscription: session_manager_subscription,
             details_panel: details_panel::DetailsPanelState::default(),
             file_tree_search_input,
             _file_tree_search_subscription: file_tree_search_subscription,
@@ -1126,6 +1118,7 @@ impl NebulaWorkspace {
                 }
             }
         }
+        self.refresh_session_manager(cx);
         let (launch, session) = if destination.starts_with(crate::serial_session::SCHEME) {
             (
                 crate::gpui_shell::terminal::view::TerminalLaunch::Serial {

@@ -7,6 +7,25 @@ const DETENT_TRAVEL: f32 = 24.0;
 const CLOSE_TRAVEL: f32 = 88.0;
 const CLOSE_HYSTERESIS: f32 = 12.0;
 
+/// 侧栏拖宽热区的宽度。热区中心由 [`sidebar_resize_offset_for`] 决定。
+pub(super) const SIDEBAR_RESIZE_HANDLE_WIDTH: f32 = 6.0;
+
+/// 侧栏槽位右缘到「用户眼里那条分界」的距离，热区与拖拽换算都用它。
+///
+/// 两种形态的分界不在同一个位置：主题画了竖线（Nord 这类铺满布局，卡缝 0 +
+/// 1px 竖线）时分界就是那条线，它贴在槽位右缘上；没画线的浮起圆角卡（卡缝 8
+/// + 无竖线）里分界是卡缝右侧的卡可见左缘。原来这里写死 8.0 只对后者成立，
+/// Nord 成为出厂默认之后热区整整偏右 7.5px——鼠标停在线上不变形，得往右挪
+/// 半个字符宽才拖得动。
+pub(super) fn sidebar_resize_offset_for(divider: f32, gutter: f32) -> f32 {
+    if divider > 0.0 { divider * 0.5 } else { gutter }
+}
+
+pub(super) fn sidebar_resize_visual_offset(cx: &App) -> f32 {
+    let card = crate::gpui_shell::theme::PaneCardStyle::current(cx);
+    sidebar_resize_offset_for(card.divider, card.margin.left)
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(super) struct ResizeDrag {
     pub start_x: f32,
@@ -56,6 +75,7 @@ impl NebulaWorkspace {
                 && event.keystroke.key == "escape"
                 && (view.cancel_details_panel_resize(cx)
                     | view.cancel_left_sidebar_resize(cx)
+                    | view.cancel_session_manager_resize(cx)
                     | view.cancel_pane_drag(cx))
             {
                 cx.stop_propagation();

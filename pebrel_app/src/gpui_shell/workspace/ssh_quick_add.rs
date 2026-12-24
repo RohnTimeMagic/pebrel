@@ -287,7 +287,7 @@ impl NebulaWorkspace {
     /// destination 供连接。与连接分开，测试可以只验证落盘而不真的建 SSH 会话。
     pub(super) fn save_quick_add_host(&self, cx: &gpui::App) -> Result<String, QuickAddError> {
         let state = self.ssh_quick_add.as_ref().ok_or(QuickAddError::MissingAddress)?;
-        persist_quick_add(state, &crate::display::nebula_data_dir().join("ssh_profiles.json"), cx)
+        persist_quick_add(state, &crate::ssh_profiles::profiles_path(), cx)
     }
 
     /// 保存到主机库后立刻连接。落盘失败时不连接，浮层保留并显示原因。

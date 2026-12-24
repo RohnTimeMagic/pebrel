@@ -5,8 +5,10 @@ use gpui::AppContext as _;
 use gpui_component::menu::{PopupMenu, PopupMenuItem};
 
 mod exchange;
+mod storage;
 #[cfg(test)]
 mod tests;
+mod tree;
 
 // Virtual rows share the prototype panel separators; hit testing uses the full row.
 const HOST_ROW_HEIGHT: f32 = 61.0;
@@ -64,12 +66,13 @@ pub(in crate::gpui_shell) enum HostScope {
 
 pub(in crate::gpui_shell) struct HostLibraryState {
     pub search: Entity<InputState>,
-    pub group: Entity<InputState>,
     pub tags: Entity<InputState>,
     pub notes: Entity<InputState>,
     scope: HostScope,
-    group_filter: Option<String>,
-    scroll: gpui::UniformListScrollHandle,
+    pub(super) collapsed_folders: std::collections::BTreeSet<String>,
+    pub(super) rows: Vec<tree::LibraryRow>,
+    pub(super) scroll: gpui::ListState,
+    pub(super) profiles_dir: std::path::PathBuf,
     pub(super) busy: bool,
     sequence: u64,
 }
@@ -82,23 +85,22 @@ impl HostLibraryState {
                 InputState::new(window, cx)
                     .placeholder(language.text(Message::HostsSearchPlaceholder))
             }),
-            group: cx.new(|cx| {
-                InputState::new(window, cx).placeholder(language.text(Message::HostsGroup))
-            }),
             tags: cx.new(|cx| {
                 InputState::new(window, cx).placeholder(language.text(Message::HostsTagsHint))
             }),
             notes: cx.new(|cx| InputState::new(window, cx).multi_line(true).soft_wrap(true)),
             scope: HostScope::All,
-            group_filter: None,
-            scroll: Default::default(),
+            collapsed_folders: Default::default(),
+            rows: Vec::new(),
+            scroll: gpui::ListState::new(0, gpui::ListAlignment::Top, px(HOST_ROW_HEIGHT)),
+            profiles_dir: crate::ssh_profiles::storage::current_profiles_dir(),
             busy: false,
             sequence: 0,
         }
     }
 
     pub(in crate::gpui_shell) fn reset_scroll(&self) {
-        self.scroll.scroll_to_item(0, gpui::ScrollStrategy::Top);
+        self.scroll.scroll_to(gpui::ListOffset { item_ix: 0, offset_in_item: px(0.0) });
     }
 }
 
@@ -110,7 +112,6 @@ impl SettingsPane {
         cx: &mut Context<Self>,
     ) {
         self.ssh_library.scope = HostScope::All;
-        self.ssh_library.group_filter = None;
         self.ssh_library.search.update(cx, |input, cx| input.set_value(host, window, cx));
         self.ssh_library.reset_scroll();
     }
@@ -130,12 +131,7 @@ impl SettingsPane {
         if self.ssh_library.scope == HostScope::Pinned {
             hosts.retain(|host| self.ssh_hosts.is_pinned(host));
         }
-        self.ssh_hosts.profiles.filter_hosts(
-            hosts,
-            &query,
-            false,
-            self.ssh_library.group_filter.as_deref(),
-        )
+        self.ssh_hosts.profiles.filter_hosts(hosts, &query, false, None)
     }
 
     fn library_controls(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
@@ -180,14 +176,6 @@ impl SettingsPane {
                     }))
             })
             .collect::<Vec<_>>();
-        let owner = cx.entity().downgrade();
-        let group_filter = self.ssh_library.group_filter.clone();
-        let groups = self.ssh_hosts.profiles.groups();
-        let group_label = match group_filter.as_deref() {
-            None => language.text(Message::HostsAllGroups).to_owned(),
-            Some("") => language.text(Message::HostsUngrouped).to_owned(),
-            Some(group) => group.to_owned(),
-        };
         h_flex()
             .id("ssh-library-controls")
             .debug_selector(|| "ssh-library-controls".into())
@@ -204,39 +192,16 @@ impl SettingsPane {
                 ),
             ))
             .child(
-                Button::new("host-group-filter")
-                    .debug_selector(|| "host-group-filter".into())
-                    .label(group_label)
+                Button::new("ssh-add-folder")
+                    .debug_selector(|| "ssh-add-folder".into())
+                    .icon(IconName::Plus)
+                    .label(language.text(Message::CommonNewFolder))
                     .small()
-                    .w(px(140.0))
                     .h(px(32.0))
-                    .dropdown_caret(true)
-                    .dropdown_menu(move |mut menu, _, _| {
-                        let choices = std::iter::once((
-                            None,
-                            language.text(Message::HostsAllGroups).to_owned(),
-                        ))
-                        .chain(std::iter::once((
-                            Some(String::new()),
-                            language.text(Message::HostsUngrouped).to_owned(),
-                        )))
-                        .chain(groups.iter().map(|group| (Some(group.clone()), group.clone())));
-                        for (choice, label) in choices {
-                            let owner = owner.clone();
-                            menu = menu.item(
-                                PopupMenuItem::new(label).checked(choice == group_filter).on_click(
-                                    move |_, _, cx| {
-                                        let _ = owner.update(cx, |this, cx| {
-                                            this.ssh_library.group_filter = choice.clone();
-                                            this.ssh_library.reset_scroll();
-                                            cx.notify();
-                                        });
-                                    },
-                                ),
-                            );
-                        }
-                        menu
-                    }),
+                    .disabled(self.ssh_library.busy)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.open_folder_name_dialog(None, None, window, cx)
+                    })),
             )
             .child(div().flex_1())
             .child(
@@ -390,9 +355,17 @@ impl SettingsPane {
     pub(super) fn host_organization_fields(
         &self,
         window: &Window,
-        cx: &gpui::App,
+        cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
         let language = crate::gpui_shell::config::ui_language(cx);
+        let selected = self.ssh_editor.as_ref().and_then(|editor| editor.folder_id.clone());
+        let folder_label = selected
+            .as_deref()
+            .and_then(|id| self.ssh_hosts.profiles.folder_display_path(id))
+            .unwrap_or_else(|| language.text(Message::HostsUngrouped).to_owned());
+        let choices = tree::folder_choices_for_editor(&self.ssh_hosts.profiles, language);
+        let owner = cx.entity().downgrade();
+        let selected_for_menu = selected;
         v_flex()
             .mt_4()
             .gap_2()
@@ -404,13 +377,36 @@ impl SettingsPane {
                             .flex_1()
                             .min_w_0()
                             .gap_1()
-                            .child(div().text_xs().child(language.text(Message::HostsGroup)))
-                            .child(editor::editor_input(
-                                &self.ssh_library.group,
-                                language.text(Message::HostsGroup),
-                                window,
-                                cx,
-                            )),
+                            .child(div().text_xs().child(language.text(Message::HostsFolder)))
+                            .child(
+                                Button::new("ssh-editor-folder")
+                                    .debug_selector(|| "ssh-editor-folder".into())
+                                    .label(folder_label)
+                                    .w_full()
+                                    .h(px(SSH_EDITOR_CTL_H))
+                                    .dropdown_caret(true)
+                                    .dropdown_menu(move |mut menu, _, _| {
+                                        for (choice, label) in choices.clone() {
+                                            let owner = owner.clone();
+                                            menu = menu.item(
+                                                PopupMenuItem::new(label)
+                                                    .checked(choice == selected_for_menu)
+                                                    .on_click(move |_, _, cx| {
+                                                        let _ = owner.update(cx, |this, cx| {
+                                                            if let Some(editor) =
+                                                                this.ssh_editor.as_mut()
+                                                            {
+                                                                editor.folder_id = choice.clone();
+                                                            }
+                                                            this.touch_ssh_editor(cx);
+                                                            cx.notify();
+                                                        });
+                                                    }),
+                                            );
+                                        }
+                                        menu
+                                    }),
+                            ),
                     )
                     .child(
                         v_flex()
@@ -435,7 +431,8 @@ impl SettingsPane {
         &self,
         host: String,
         ix: usize,
-        host_count: usize,
+        depth: usize,
+        row_count: usize,
         labels: &std::collections::HashMap<String, String>,
         icons: &std::collections::HashMap<String, String>,
         cx: &mut Context<Self>,
@@ -449,7 +446,7 @@ impl SettingsPane {
         let confirm = self.ssh_delete_confirm.as_deref() == Some(host.as_str());
         let target = self.ssh_hosts.profiles.connection_destination(&host).to_owned();
         let label = labels.get(&host).cloned().unwrap_or_else(|| target.clone());
-        let group = self.ssh_hosts.profiles.organization(&host).group.clone();
+        let group = self.ssh_hosts.profiles.host_folder_path(&host).unwrap_or_default();
         let profile = self.ssh_hosts.profiles.for_destination(&host);
         let mut detail = target;
         if profile.connection.jump_mode == crate::ssh_profiles::SshHostJumpMode::Host {
@@ -473,7 +470,7 @@ impl SettingsPane {
         let delete_host = host;
         let chip = |label: String| {
             div()
-                .max_w(px(110.0))
+                .max_w(px(180.0))
                 .truncate()
                 .px(px(6.0))
                 .py(px(1.0))
@@ -596,10 +593,11 @@ impl SettingsPane {
             .group(hover_group)
             .h(px(HOST_ROW_HEIGHT))
             .w_full()
-            .px(px(14.0))
+            .pl(px(14.0 + depth as f32 * 18.0))
+            .pr(px(14.0))
             .items_center()
             .gap(px(14.0))
-            .when(ix + 1 < host_count, |row| row.border_b_1().border_color(hairline))
+            .when(ix + 1 < row_count, |row| row.border_b_1().border_color(hairline))
             .hover(|row| row.bg(crate::gpui_shell::theme::settings_hover_bg(cx, false)))
             .context_menu(move |menu, _, _| {
                 host_actions(
@@ -636,37 +634,37 @@ impl SettingsPane {
         let language = crate::gpui_shell::config::ui_language(cx);
         let controls = self.library_controls(cx);
         let header = self.library_header(cx);
+        let storage_row = self.ssh_storage_row(cx);
         let config_banner = self.library_config_banner(cx);
         let theme = cx.theme();
         let muted = theme.muted_foreground;
-        let hosts = self.filtered_library_hosts(cx);
-        let host_count = hosts.len();
+        let rows = self.refresh_library_rows(cx);
+        let row_count = rows.len();
         let labels = self.ssh_hosts.profiles.labels();
         let icons = self.ssh_hosts.profiles.icons();
         let hidden: Vec<String> = self.ssh_hosts.hidden_hosts().to_vec();
 
-        let row_hosts = hosts.clone();
-        let host_rows = gpui::uniform_list(
-            "ssh-library-hosts",
-            host_count,
-            cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
-                range
-                    .map(|index| {
-                        this.render_library_host(
-                            row_hosts[index].clone(),
-                            index,
-                            host_count,
-                            &labels,
-                            &icons,
-                            cx,
-                        )
+        let content_height: f32 = rows
+            .iter()
+            .map(|row| match row {
+                tree::LibraryRow::Folder { .. } => tree::FOLDER_ROW_HEIGHT,
+                tree::LibraryRow::Host { .. } => HOST_ROW_HEIGHT,
+            })
+            .sum();
+        let list_height = content_height.clamp(HOST_ROW_HEIGHT, HOST_ROW_HEIGHT * 8.0);
+        let owner = cx.entity().downgrade();
+        let host_rows = gpui::list(
+            self.ssh_library.scroll.clone(),
+            move |index, _window, cx| {
+                owner
+                    .update(cx, |this, cx| {
+                        this.render_library_row(index, &labels, &icons, cx)
                     })
-                    .collect::<Vec<_>>()
-            }),
+                    .unwrap_or_else(|_| div().into_any_element())
+            },
         )
-        .track_scroll(&self.ssh_library.scroll)
         .w_full()
-        .h(px(HOST_ROW_HEIGHT * host_count.clamp(1, 8) as f32));
+        .h(px(list_height));
 
         let hidden_rows = self.ssh_show_hidden.then(|| {
             hidden
@@ -725,6 +723,7 @@ impl SettingsPane {
             .pb(px(110.0))
             .child(header)
             .child(div().mt(px(10.0)).child(controls))
+            .child(storage_row)
             .children(
                 self.ssh_hosts
                     .load_error
@@ -739,8 +738,8 @@ impl SettingsPane {
                     .rounded(px(10.0))
                     .overflow_hidden()
                     .bg(theme.foreground.opacity(0.028))
-                    .when(host_count > 0, |card| card.child(host_rows))
-                    .when(host_count == 0, |card| {
+                    .when(row_count > 0, |card| card.child(host_rows))
+                    .when(row_count == 0, |card| {
                         card.child(
                             v_flex()
                                 .py_6()
@@ -841,10 +840,12 @@ fn host_actions(
     let connect_owner = owner.clone();
     let edit_owner = owner.clone();
     let copy_owner = owner.clone();
+    let move_owner = owner.clone();
     let pin_owner = owner.clone();
     let connect_host = host.clone();
     let edit_host = host.clone();
     let copy_host = host.clone();
+    let move_host = host.clone();
     let pin_host = host.clone();
     menu.item(PopupMenuItem::new(language.text(Message::LauncherConnect)).on_click(
         move |_, _, cx| {
@@ -866,6 +867,13 @@ fn host_actions(
     .item(PopupMenuItem::new(language.text(Message::CommonCopy)).on_click(move |_, _, cx| {
         let _ = copy_owner.update(cx, |this, cx| this.duplicate_ssh_host(copy_host.clone(), cx));
     }))
+    .item(PopupMenuItem::new(language.text(Message::HostsMoveToFolder)).on_click(
+        move |_, window, cx| {
+            let _ = move_owner.update(cx, |this, cx| {
+                this.open_move_host_dialog(&move_host, window, cx)
+            });
+        },
+    ))
     .item(
         PopupMenuItem::new(language.text(if pinned {
             Message::HostsUnpin

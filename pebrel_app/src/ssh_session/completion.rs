@@ -44,7 +44,7 @@ pub(crate) async fn prepare_owned_fixture(
     if parsed.host != "127.0.0.1" {
         return Err("completion fixture must use the owned loopback server".into());
     }
-    let path = crate::display::nebula_data_dir().join("ssh_profiles.json");
+    let path = crate::ssh_profiles::profiles_path();
     let mut profiles = crate::ssh_profiles::SshProfiles::load(&path)?;
     let mut profile = profiles.for_destination(destination);
     profile.auth = crate::ssh_profiles::SshAuthMode::PublicKey;

@@ -32,7 +32,7 @@ impl SshHostLists {
     pub fn load() -> Self {
         let raw = pebrel_settings::RawSettings::load();
         let (profiles, load_error) = match crate::ssh_profiles::SshProfiles::load(
-            &crate::display::nebula_data_dir().join("ssh_profiles.json"),
+            &crate::ssh_profiles::profiles_path(),
         ) {
             Ok(profiles) => (profiles, None),
             Err(error) => (Default::default(), Some(error.to_string())),

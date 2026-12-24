@@ -237,10 +237,23 @@ fn decrypt_bytes(packet: &[u8], passphrase: &str) -> Result<zeroize::Zeroizing<V
 }
 
 pub(crate) fn collect(selection: BackupSelection) -> Result<BackupArchive, String> {
-    collect_from(crate::platform::dirs::data_dir(), selection)
+    collect_from_with_ssh(
+        crate::platform::dirs::data_dir(),
+        &crate::ssh_profiles::profiles_path(),
+        selection,
+    )
 }
 
+#[cfg(test)]
 fn collect_from(root: &Path, selection: BackupSelection) -> Result<BackupArchive, String> {
+    collect_from_with_ssh(root, &root.join("ssh_profiles.json"), selection)
+}
+
+fn collect_from_with_ssh(
+    root: &Path,
+    ssh_profiles_path: &Path,
+    selection: BackupSelection,
+) -> Result<BackupArchive, String> {
     let mut entries = Vec::new();
     for category in selection.categories() {
         match category {
@@ -259,7 +272,7 @@ fn collect_from(root: &Path, selection: BackupSelection) -> Result<BackupArchive
                     add_file(root, category, name, &mut entries, identity)?;
                 }
             },
-            BackupCategory::Ssh => add_sanitized_ssh(root, &mut entries)?,
+            BackupCategory::Ssh => add_sanitized_ssh(ssh_profiles_path, &mut entries)?,
             BackupCategory::Sync => {
                 add_file(root, category, "nebula_sync.txt", &mut entries, identity)?
             },
@@ -310,7 +323,10 @@ fn filter_settings(bytes: Vec<u8>) -> Vec<u8> {
             let key = line.split(|byte| *byte == b'=').next().unwrap_or_default();
             let key = String::from_utf8_lossy(key).trim().to_ascii_lowercase();
             !key.starts_with("ssh_proxy_")
-                && !matches!(key.as_str(), "pinned_hosts" | "saved_hosts" | "hidden_hosts")
+                && !matches!(
+                    key.as_str(),
+                    "pinned_hosts" | "saved_hosts" | "hidden_hosts" | "ssh_profiles_dir"
+                )
         })
         .fold(Vec::new(), |mut output, line| {
             if !output.is_empty() {
@@ -350,8 +366,7 @@ fn add_file(
     Ok(())
 }
 
-fn add_sanitized_ssh(root: &Path, entries: &mut Vec<BackupEntry>) -> Result<(), String> {
-    let path = root.join("ssh_profiles.json");
+fn add_sanitized_ssh(path: &Path, entries: &mut Vec<BackupEntry>) -> Result<(), String> {
     let Ok(bytes) = fs::read(path) else { return Ok(()) };
     let mut value: serde_json::Value = serde_json::from_slice(&bytes)
         .map_err(|error| format!("invalid SSH profile file: {error}"))?;
@@ -410,17 +425,39 @@ fn add_fonts(root: &Path, entries: &mut Vec<BackupEntry>) -> Result<(), String> 
 /// Authenticate the complete encrypted packet before writing any entry.
 pub(crate) fn restore(packet: &[u8], passphrase: &str) -> Result<(), String> {
     let archive = open(packet, passphrase)?;
-    restore_to(crate::platform::dirs::data_dir(), &archive)
+    restore_to_with_ssh(
+        crate::platform::dirs::data_dir(),
+        &crate::ssh_profiles::profiles_path(),
+        &archive,
+    )
 }
 
 fn restore_to(root: &Path, archive: &BackupArchive) -> Result<(), String> {
+    restore_to_with_ssh(root, &root.join("ssh_profiles.json"), archive)
+}
+
+fn restore_to_with_ssh(
+    root: &Path,
+    ssh_profiles_path: &Path,
+    archive: &BackupArchive,
+) -> Result<(), String> {
     validate_archive(archive)?;
     let paths = archive
         .entries
         .iter()
-        .map(|entry| restore_path(root, &entry.name))
+        .map(|entry| {
+            if entry.category == BackupCategory::Ssh && entry.name == "ssh_profiles.json" {
+                Ok(ssh_profiles_path.to_owned())
+            } else {
+                restore_path(root, &entry.name)
+            }
+        })
         .collect::<Result<Vec<_>, _>>()?;
     for (entry, path) in archive.entries.iter().zip(paths) {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|error| format!("create backup destination {}: {error}", parent.display()))?;
+        }
         crate::atomic_file::write(&path, &entry.bytes)
             .map_err(|error| format!("restore {}: {error}", entry.name))?;
     }

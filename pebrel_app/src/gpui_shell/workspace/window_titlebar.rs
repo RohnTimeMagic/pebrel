@@ -163,6 +163,7 @@ impl NebulaWorkspace {
         let align_with_native_controls =
             native_layout.is_some_and(|layout| layout.native_controls_visible);
         let left_inset = native_layout.map_or(12.0, |layout| layout.left_inset);
+        let manager_w = self.visible_session_manager_width(window, cx);
         // The component adds .pl_3() to the inner drag area in full screen.
         let fullscreen_inset =
             if window.is_fullscreen() { f32::from(window.rem_size()) * 0.75 } else { 0.0 };
@@ -188,7 +189,7 @@ impl NebulaWorkspace {
             })
             .when(settings_active, |bar| bar.bg(gpui::transparent_black()).border_b_0())
             .when(top_tabs && native_layout.is_none(), |bar| {
-                bar.pl(px(top_tabs::TOP_TAB_LEFT_INSET))
+                bar.pl(px(top_tabs::TOP_TAB_LEFT_INSET + manager_w))
             })
             .when(top_tabs, |bar| {
                 bar.child(self.render_top_title_bar(
@@ -209,8 +210,11 @@ impl NebulaWorkspace {
 
         // AppKit owns both the control group and its geometry. Read the live
         // frames so system layout, resize and full-screen transitions agree.
-        let bar =
-            if let Some(layout) = native_layout { bar.pl(px(layout.left_inset)) } else { bar };
+        let bar = if let Some(layout) = native_layout {
+            bar.pl(px(layout.left_inset + if top_tabs { manager_w } else { 0.0 }))
+        } else {
+            bar
+        };
 
         title_bar_frame()
             .debug_selector(|| "workspace-titlebar".to_owned())

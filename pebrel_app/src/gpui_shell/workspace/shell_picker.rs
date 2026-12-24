@@ -80,7 +80,12 @@ pub(super) fn ssh_palette_rows(
     group_order: usize,
     group: &str,
 ) -> Vec<WorkspacePaletteRow> {
-    let ssh_icons = ssh_host_icon_ids(&crate::display::nebula_data_dir());
+    let profiles_path = crate::ssh_profiles::profiles_path();
+    let profiles_dir = profiles_path
+        .parent()
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_else(|| crate::display::nebula_data_dir().to_path_buf());
+    let ssh_icons = ssh_host_icon_ids(&profiles_dir);
     let search_texts = hosts.profiles.search_texts();
     hosts
         .merged_with_labels()

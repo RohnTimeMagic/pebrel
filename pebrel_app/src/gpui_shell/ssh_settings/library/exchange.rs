@@ -67,11 +67,7 @@ impl SettingsPane {
                 self.ssh_hosts.profiles = profiles;
                 self.ssh_hosts.load_error = None;
                 self.ssh_library.scope = HostScope::All;
-                if let Some(index) =
-                    self.filtered_library_hosts(cx).iter().position(|host| host == &identity)
-                {
-                    self.ssh_library.scroll.scroll_to_item(index, gpui::ScrollStrategy::Top);
-                }
+                self.scroll_to_library_host(&identity, cx);
                 self.ssh_status = Some(SshStatus::Copied(label));
                 cx.emit(SettingsPaneEvent::Changed);
             },
@@ -95,7 +91,7 @@ impl SettingsPane {
             if occupied.contains(&identity) {
                 return Err("Host identity already exists".into());
             }
-            let path = crate::display::nebula_data_dir().join("ssh_profiles.json");
+            let path = crate::ssh_profiles::profiles_path();
             let (profiles, label) = crate::ssh_profiles::duplication::save_duplicate(
                 profiles,
                 &path,
@@ -222,7 +218,7 @@ impl SettingsPane {
             }
             let result = executor
                 .spawn(async move {
-                    let path = crate::display::nebula_data_dir().join("ssh_profiles.json");
+                    let path = crate::ssh_profiles::profiles_path();
                     let mut profiles = SshProfiles::load(&path).map_err(|e| e.to_string())?;
                     let mut restored: Vec<_> =
                         records.iter().map(|record| record.destination.clone()).collect();

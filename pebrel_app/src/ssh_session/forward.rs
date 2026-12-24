@@ -35,7 +35,7 @@ pub(crate) async fn open_local_forward(
     local_port: u16,
     remote_port: u16,
 ) -> Result<LocalForward, SessionError> {
-    let profiles_path = crate::display::nebula_data_dir().join("ssh_profiles.json");
+    let profiles_path = crate::ssh_profiles::profiles_path();
     let raw = raw_destination.to_owned();
     let (destination, profile) = tokio::task::spawn_blocking(move || {
         let destination = SshDestination::resolve(&raw)?;

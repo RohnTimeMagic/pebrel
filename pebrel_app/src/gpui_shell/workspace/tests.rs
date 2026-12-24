@@ -1,5 +1,6 @@
 //! `workspace.rs` 单元测试。
 
+use super::sidebar_resize::{SIDEBAR_RESIZE_HANDLE_WIDTH, sidebar_resize_offset_for};
 use super::*;
 
 #[test]

@@ -592,6 +592,91 @@ mod tests {
     }
 
     #[gpui::test]
+    fn sidebar_ssh_grouping_uses_full_folder_paths_and_refreshes(cx: &mut TestAppContext) {
+        use crate::gpui_shell::workspace::sidebar_groups::{SidebarTabRow, TabGroup};
+
+        let (workspace, terminals, _receivers, mut window) =
+            open_painted_workspace(&[1, 1, 1, 1], cx);
+        terminals[0].update(&mut window, |view, _| {
+            view.ssh_destination = Some("host-a".into());
+            view.ssh_folder_path = Some("个人 / 测试".into());
+        });
+        terminals[1].update(&mut window, |view, _| {
+            view.ssh_destination = Some("host-b".into());
+            view.ssh_folder_path = Some("个人 / 测试".into());
+        });
+        terminals[2].update(&mut window, |view, _| {
+            view.ssh_destination = Some("host-c".into());
+            view.ssh_folder_path = None;
+        });
+        terminals[3].update(&mut window, |view, _| {
+            view.ssh_destination = None;
+            view.ssh_folder_path = None;
+            view.cwd = if cfg!(windows) { "D:\\project".into() } else { "/project".into() };
+        });
+        draw(&mut window);
+        let header = window.debug_bounds("sidebar-tabs-header").unwrap();
+        let outside = gpui::point(header.right() + px(12.0), header.center().y);
+        window.simulate_mouse_move(header.center(), None, Modifiers::default());
+        draw(&mut window);
+        let trigger = window.debug_bounds("sidebar-tab-grouping").unwrap().center();
+        window.simulate_mouse_move(trigger, None, Modifiers::default());
+        draw(&mut window);
+        window.simulate_click(trigger, Modifiers::default());
+        draw(&mut window);
+        window.simulate_mouse_move(outside, None, Modifiers::default());
+        draw(&mut window);
+        window.update(|window, _| {
+            assert!(window.context_stack().iter().any(|context| context.contains("PebrelTabMenu")));
+        });
+        window.simulate_keystrokes("down down down enter");
+        draw(&mut window);
+        let groups = |window: &VisualTestContext| {
+            workspace.read_with(window, |workspace, cx| {
+                let rows = workspace.sidebar_tab_rows(cx);
+                (0..rows.len())
+                    .filter_map(|slot| match rows.row(slot) {
+                        Some(SidebarTabRow::Group { group, count, .. }) => Some((group, count)),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+            })
+        };
+        let grouped = groups(&window);
+        assert!(
+            grouped.iter().any(|(group, count)| {
+                group == &TabGroup::SshFolder("个人 / 测试".into()) && *count == 2
+            }),
+            "{grouped:?}"
+        );
+        assert!(grouped.iter().any(|(group, count)| {
+            group == &TabGroup::SshUngrouped && *count == 1
+        }));
+        assert!(grouped.iter().any(|(group, count)| {
+            matches!(group, TabGroup::Directory { path, .. } if path.ends_with("project"))
+                && *count == 1
+        }));
+        terminals[1].update(&mut window, |view, cx| {
+            view.ssh_folder_path = Some("个人 / 生产".into());
+            cx.notify();
+        });
+        draw(&mut window);
+        let refreshed = groups(&window);
+        assert!(refreshed.iter().any(|(group, count)| {
+            group == &TabGroup::SshFolder("个人 / 测试".into()) && *count == 1
+        }));
+        assert!(refreshed.iter().any(|(group, count)| {
+            group == &TabGroup::SshFolder("个人 / 生产".into()) && *count == 1
+        }));
+        let language = crate::display::UiLanguage::EnUs;
+        assert_eq!(
+            TabGroup::SshFolder("个人 / 测试".into()).label(language).as_ref(),
+            "个人 / 测试"
+        );
+        assert_eq!(TabGroup::SshUngrouped.label(language).as_ref(), "Ungrouped SSH");
+    }
+
+    #[gpui::test]
     fn spinner_frames_reuse_single_terminal_snapshot(cx: &mut TestAppContext) {
         let (workspace, terminals, _receivers, mut window) = open_painted_workspace(&[1], cx);
         assert_spinner_reuses_terminal_paint(&workspace, &terminals, &mut window);

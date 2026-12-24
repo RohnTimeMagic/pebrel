@@ -673,7 +673,7 @@ pub fn run(mut args: Vec<String>) -> i32 {
     use std::process::Command;
 
     let profiles = match crate::ssh_profiles::SshProfiles::load(
-        &crate::display::nebula_data_dir().join("ssh_profiles.json"),
+        &crate::ssh_profiles::profiles_path(),
     ) {
         Ok(profiles) => profiles,
         Err(error) => {

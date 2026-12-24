@@ -138,10 +138,15 @@ impl SshProfiles {
         for profile in &self.profiles {
             let meta = self.organization(&profile.destination);
             let tags = meta.tags.join(";");
+            let group = meta
+                .folder_id
+                .as_deref()
+                .and_then(|id| self.folder_slash_path(id))
+                .unwrap_or_else(|| meta.group.clone());
             let fields = [
                 &profile.destination,
                 profile.label.as_deref().unwrap_or_default(),
-                &meta.group,
+                &group,
                 &tags,
                 &meta.notes,
                 self.targets.get(&profile.destination).map(String::as_str).unwrap_or_default(),
@@ -219,12 +224,33 @@ mod tests {
         let records = parse_csv("destination,label,group,tags,notes\nroot@a,\"主机,一\",生产,\"db;linux\",\"line 1\nline \"\"2\"\"\"\n").unwrap();
         let mut profiles = SshProfiles::default();
         profiles.import_missing(&records).unwrap();
+        assert_eq!(profiles.organization("root@a").group, "生产");
+        assert!(profiles.organization("root@a").folder_id.is_some());
         let exported = profiles.export_csv();
         let restored = parse_csv(&exported).unwrap();
         assert_eq!(restored[0].label, "主机,一");
         assert_eq!(restored[0].organization.notes, "line 1\nline \"2\"");
+        assert_eq!(restored[0].organization.group, "生产");
         assert!(!exported.contains("password"));
         assert!(!exported.contains("private_keys"));
+    }
+
+    #[test]
+    fn csv_folder_paths_create_and_reuse_nested_folders() {
+        let records = parse_csv(
+            "destination,label,group\nroot@a,A,个人/测试\nroot@b,B,个人/测试\nroot@c,C,个人\n",
+        )
+        .unwrap();
+        let mut profiles = SshProfiles::default();
+        assert_eq!(profiles.import_missing(&records).unwrap(), 3);
+        assert_eq!(profiles.folders().len(), 2);
+        assert_eq!(profiles.organization("root@a").group, "个人/测试");
+        assert_eq!(profiles.organization("root@c").group, "个人");
+        let restored = parse_csv(&profiles.export_csv()).unwrap();
+        let mut imported = SshProfiles::default();
+        imported.import_missing(&restored).unwrap();
+        assert_eq!(imported.folders().len(), 2);
+        assert_eq!(imported.host_folder_path("root@b").as_deref(), Some("个人 / 测试"));
     }
 
     #[test]

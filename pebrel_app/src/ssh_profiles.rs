@@ -11,15 +11,23 @@ pub(crate) mod detected_os;
 pub(crate) mod duplication;
 #[path = "ssh_profiles/exchange.rs"]
 pub(crate) mod exchange;
+#[path = "ssh_profiles/folders.rs"]
+mod folders;
 pub(crate) mod host_lists;
 #[path = "ssh_profiles/organization.rs"]
 mod organization;
+pub(crate) mod storage;
 pub(crate) use connection::validate_ssh_destination;
 pub use connection::{SshConnectionOptions, SshHostJumpMode, SshHostProxyMode};
+pub(crate) use folders::SshFolder;
 pub(crate) use organization::{HostOrganization, merge_host_sources};
 
-const PROFILE_VERSION: u32 = 1;
+const PROFILE_VERSION: u32 = 2;
 const USERNAME_HISTORY_CAP: usize = 12;
+
+pub(crate) fn profiles_path() -> PathBuf {
+    pebrel_settings::ssh_profiles_path()
+}
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -86,6 +94,8 @@ pub struct SshProfiles {
     usernames: Vec<String>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     organization: std::collections::BTreeMap<String, HostOrganization>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    folders: Vec<SshFolder>,
     /// 副本的列表/凭据身份独立于连接地址；旧主机没有此项，仍以地址作为身份。
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     targets: std::collections::BTreeMap<String, String>,
@@ -103,6 +113,7 @@ impl Default for SshProfiles {
             profiles: Vec::new(),
             usernames: Vec::new(),
             organization: Default::default(),
+            folders: Vec::new(),
             targets: Default::default(),
             source_bytes: None,
             detected: Default::default(),
@@ -127,6 +138,18 @@ impl SshProfiles {
         for value in profiles.organization.values() {
             value.validate().map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
         }
+        profiles
+            .validate_folders()
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        profiles
+            .migrate_legacy_groups()
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        profiles
+            .validate_folders()
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        profiles
+            .validate_folder_memberships()
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
         normalize_usernames(&mut profiles.usernames);
         profiles
             .validate_targets()
@@ -159,8 +182,16 @@ impl SshProfiles {
         path: &Path,
         _lease: &crate::atomic_file::LifetimeFileLock,
     ) -> io::Result<()> {
+        self.validate_folders().map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        self.migrate_legacy_groups()
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        self.validate_folders().map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        self.sync_group_mirrors();
+        self.validate_folder_memberships()
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
         self.validate_targets()
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        self.version = PROFILE_VERSION;
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
@@ -415,7 +446,10 @@ mod tests {
         profiles.upsert(source.clone());
         let organization =
             super::HostOrganization::from_inputs("公司", "linux,db", "中文备注").unwrap();
-        profiles.set_organization(&source.destination, organization.clone()).unwrap();
+        profiles.set_organization(&source.destination, organization).unwrap();
+        let organization = profiles.organization(&source.destination).clone();
+        assert_eq!(organization.group, "公司");
+        assert!(organization.folder_id.is_some());
         assert_eq!(profiles.duplicate_host(&source.destination, "copy-a").unwrap(), "生产 1");
         assert_eq!(profiles.duplicate_host(&source.destination, "copy-b").unwrap(), "生产 2");
         profiles.duplicate_host("copy-a", "copy-c").unwrap();
@@ -439,7 +473,12 @@ mod tests {
         let mut imported = SshProfiles::default();
         imported.import_missing(&super::exchange::parse_csv(&csv).unwrap()).unwrap();
         assert_eq!(imported.connection_destination("copy-b"), source.destination);
-        assert_eq!(imported.organization("copy-c"), &organization);
+        let imported_organization = imported.organization("copy-c");
+        assert_eq!(imported_organization.group, organization.group);
+        assert_eq!(imported_organization.tags, organization.tags);
+        assert_eq!(imported_organization.notes, organization.notes);
+        assert!(imported_organization.folder_id.is_some());
+        assert_eq!(imported.host_folder_path("copy-c").as_deref(), Some("公司"));
         assert_eq!(
             imported.filter_hosts(vec!["copy-b".into()], "example.com", false, None),
             vec!["copy-b"]

@@ -41,6 +41,7 @@ impl NebulaWorkspace {
                 self.apply_runtime_settings(cx);
                 // 键位编辑器可能改了 keybind= 表：注入/撤销随之热更新。
                 self.apply_custom_keybinds(cx);
+                self.refresh_session_manager(cx);
                 if matches!(event, SettingsPaneEvent::BackupRestored) && self.command_manager_open {
                     self.refresh_command_manager(window, cx);
                 }

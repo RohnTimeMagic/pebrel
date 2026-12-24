@@ -149,7 +149,7 @@ impl Drop for SshDeleteUndo {
         #[cfg(windows)]
         if self.delete_credential_on_drop {
             let _ = crate::ssh_credentials::forget_password(&self.host);
-            let path = super::nebula_data_dir().join("ssh_profiles.json");
+            let path = crate::ssh_profiles::profiles_path();
             if let Ok(mut profiles) = crate::ssh_profiles::SshProfiles::load(&path) {
                 profiles.remove(&self.host);
                 let _ = profiles.save(&path);

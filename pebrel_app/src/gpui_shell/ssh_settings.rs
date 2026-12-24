@@ -159,6 +159,7 @@ pub(super) struct SshEditorState {
     pub(super) jump_choices: Vec<(String, String, String)>,
     pub(super) auth: crate::ssh_profiles::SshAuthMode,
     pub(super) icon: Option<String>,
+    pub(super) folder_id: Option<String>,
     pub(super) private_keys: Vec<std::path::PathBuf>,
     pub(super) save_password: bool,
     pub(super) show_password: bool,
@@ -185,6 +186,7 @@ impl SshEditorState {
             // 新用户先因 Auto 没有可用私钥而得到一次无意义的认证失败。
             auth: crate::ssh_profiles::SshAuthMode::Password,
             icon: None,
+            folder_id: None,
             private_keys: Vec::new(),
             save_password: crate::platform::credentials::can_store(),
             show_password: false,
@@ -211,7 +213,7 @@ pub(super) struct SshDeleteUndo {
 
 impl SettingsPane {
     pub(crate) fn refresh_detected_ssh_icons(&mut self, cx: &mut Context<Self>) {
-        let path = crate::display::nebula_data_dir().join("ssh_profiles.json");
+        let path = crate::ssh_profiles::profiles_path();
         let load = cx
             .background_executor()
             .spawn(async move { crate::ssh_profiles::detected_os::load(&path) });
@@ -256,7 +258,7 @@ impl SettingsPane {
         if self.ssh_library.busy {
             return;
         }
-        let profile_path = crate::display::nebula_data_dir().join("ssh_profiles.json");
+        let profile_path = crate::ssh_profiles::profiles_path();
         let profiles = match crate::ssh_profiles::SshProfiles::load(&profile_path) {
             Ok(profiles) => profiles,
             Err(error) => {
@@ -328,7 +330,7 @@ impl SettingsPane {
         let host = undo.host;
 
         let mut cleanup_errors = Vec::new();
-        let profile_path = crate::display::nebula_data_dir().join("ssh_profiles.json");
+        let profile_path = crate::ssh_profiles::profiles_path();
         match crate::ssh_profiles::SshProfiles::load(&profile_path) {
             Ok(mut profiles) => {
                 let proxy_credential =
@@ -400,7 +402,7 @@ impl SettingsPane {
             return;
         }
         let adding = destination.is_none();
-        let profile_path = crate::display::nebula_data_dir().join("ssh_profiles.json");
+        let profile_path = crate::ssh_profiles::profiles_path();
         let profiles =
             crate::ssh_profiles::SshProfiles::load(&profile_path).unwrap_or_else(|err| {
                 log::warn!("加载 SSH Profile 失败，使用默认草稿: {err}");
@@ -447,11 +449,10 @@ impl SettingsPane {
             editor.connection = profile.connection.clone();
             editor.original_connection = profile.connection.clone();
         }
-        let organization =
-            profiles.organization(editor.original_destination.as_deref().unwrap_or_default());
-        self.ssh_library
-            .group
-            .update(cx, |input, cx| input.set_value(organization.group.clone(), window, cx));
+        let organization = profiles
+            .organization(editor.original_destination.as_deref().unwrap_or_default())
+            .clone();
+        editor.folder_id = organization.folder_id.clone();
         self.ssh_library
             .tags
             .update(cx, |input, cx| input.set_value(organization.tags.join(", "), window, cx));
@@ -734,8 +735,8 @@ impl SettingsPane {
         if self.ssh_library.busy {
             return;
         }
-        let organization = match crate::ssh_profiles::HostOrganization::from_inputs(
-            &self.ssh_library.group.read(cx).value(),
+        let mut organization = match crate::ssh_profiles::HostOrganization::from_inputs(
+            "",
             &self.ssh_library.tags.read(cx).value(),
             &self.ssh_library.notes.read(cx).value(),
         ) {
@@ -749,10 +750,11 @@ impl SettingsPane {
                 return;
             },
         };
+        organization.folder_id = self.ssh_editor.as_ref().and_then(|editor| editor.folder_id.clone());
         self.touch_ssh_editor(cx);
         let Some(mut editor) = self.ssh_editor.take() else { return };
         let original = editor.original_destination.clone();
-        let profile_path = crate::display::nebula_data_dir().join("ssh_profiles.json");
+        let profile_path = crate::ssh_profiles::profiles_path();
         let mut profiles = match crate::ssh_profiles::SshProfiles::load(&profile_path) {
             Ok(profiles) => profiles,
             Err(error) => {

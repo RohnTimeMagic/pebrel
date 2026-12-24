@@ -62,7 +62,7 @@ impl Display {
     pub fn edit_ssh_host(&mut self, index: usize) {
         let Some(destination) = self.nebula_ssh_hosts.get(index).cloned() else { return };
         let profile =
-            crate::ssh_profiles::SshProfiles::load(&nebula_data_dir().join("ssh_profiles.json"))
+            crate::ssh_profiles::SshProfiles::load(&crate::ssh_profiles::profiles_path())
                 .unwrap_or_else(|err| {
                     warn!("加载 SSH Profile 失败，编辑器使用自动认证: {err}");
                     crate::ssh_profiles::SshProfiles::default()
@@ -762,7 +762,7 @@ impl Display {
             &self.nebula_pinned_hosts,
             &self.nebula_hidden_hosts,
         );
-        let profile_path = nebula_data_dir().join("ssh_profiles.json");
+        let profile_path = crate::ssh_profiles::profiles_path();
         let mut profiles =
             crate::ssh_profiles::SshProfiles::load(&profile_path).unwrap_or_else(|err| {
                 warn!("加载 SSH Profile 失败，将创建新文件: {err}");

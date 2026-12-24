@@ -532,7 +532,6 @@ impl SettingsPane {
                 .placeholder(localized_input_placeholder("ssh_jump_host", language))
         });
         for input in [
-            ssh_library.group.clone(),
             ssh_library.tags.clone(),
             ssh_library.notes.clone(),
             ssh_username_input.clone(),

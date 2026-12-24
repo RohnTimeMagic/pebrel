@@ -172,7 +172,7 @@ pub(super) async fn run<H: SshEventHost>(
     let work = async {
         super::report_stage(Some(&event_proxy), SshStage::Resolve);
         let raw = destination.clone();
-        let profiles_path = crate::display::nebula_data_dir().join("ssh_profiles.json");
+        let profiles_path = crate::ssh_profiles::profiles_path();
         let resolution_path = profiles_path.clone();
         let (resolved, profile, icon) = network(
             "address resolution",

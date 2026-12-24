@@ -8,6 +8,8 @@ pub(crate) struct HostOrganization {
     pub group: String,
     pub tags: Vec<String>,
     pub notes: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder_id: Option<String>,
 }
 
 impl HostOrganization {
@@ -18,15 +20,31 @@ impl HostOrganization {
                 unique.push(tag.to_owned());
             }
         }
-        let value =
-            Self { group: group.trim().to_owned(), tags: unique, notes: notes.trim().to_owned() };
+        let value = Self {
+            group: group.trim().to_owned(),
+            tags: unique,
+            notes: notes.trim().to_owned(),
+            folder_id: None,
+        };
         value.validate()?;
         Ok(value)
     }
 
     pub(crate) fn validate(&self) -> Result<(), String> {
-        if self.group.chars().count() > 128 || self.group.chars().any(char::is_control) {
+        let max_group = if self.folder_id.is_some() {
+            super::folders::MAX_FOLDER_DEPTH * (super::folders::MAX_FOLDER_NAME_CHARS + 1)
+        } else {
+            128
+        };
+        if self.group.chars().count() > max_group || self.group.chars().any(char::is_control) {
             return Err("A group must contain at most 128 visible characters".into());
+        }
+        if let Some(folder_id) = &self.folder_id
+            && (folder_id.is_empty()
+                || folder_id.chars().count() > 128
+                || folder_id.chars().any(char::is_control))
+        {
+            return Err("Invalid SSH folder identity".into());
         }
         if self.tags.len() > 32
             || self.tags.iter().any(|tag| {
@@ -43,8 +61,11 @@ impl HostOrganization {
         Ok(())
     }
 
-    fn is_empty(&self) -> bool {
-        self.group.is_empty() && self.tags.is_empty() && self.notes.is_empty()
+    pub(crate) fn is_empty(&self) -> bool {
+        self.group.is_empty()
+            && self.tags.is_empty()
+            && self.notes.is_empty()
+            && self.folder_id.is_none()
     }
 }
 
@@ -58,19 +79,32 @@ impl SshProfiles {
     }
 
     pub(crate) fn organization(&self, destination: &str) -> &HostOrganization {
-        static EMPTY: HostOrganization =
-            HostOrganization { group: String::new(), tags: Vec::new(), notes: String::new() };
+        static EMPTY: HostOrganization = HostOrganization {
+            group: String::new(),
+            tags: Vec::new(),
+            notes: String::new(),
+            folder_id: None,
+        };
         self.organization.get(destination).unwrap_or(&EMPTY)
     }
 
     pub(crate) fn set_organization(
         &mut self,
         destination: &str,
-        value: HostOrganization,
+        mut value: HostOrganization,
     ) -> Result<(), String> {
         value.validate()?;
         if !self.contains(destination) {
             return Err("Save the host before its organization".into());
+        }
+        if value.folder_id.is_none() && !value.group.trim().is_empty() {
+            value.folder_id = Some(self.ensure_folder_path(&value.group)?);
+        }
+        if let Some(folder_id) = value.folder_id.as_deref() {
+            value.group =
+                self.folder_slash_path(folder_id).ok_or("SSH folder does not exist")?;
+        } else {
+            value.group.clear();
         }
         if value.is_empty() {
             self.organization.remove(destination);
@@ -128,25 +162,32 @@ impl SshProfiles {
 
     fn host_search_text(&self, destination: &str, label: Option<&str>) -> String {
         let organization = self.organization(destination);
+        let folder = self.host_folder_slash_path(destination).unwrap_or_else(|| organization.group.clone());
         format!(
             "{} {} {} {} {}",
             self.connection_destination(destination),
             label.unwrap_or_default(),
-            organization.group,
+            folder,
             organization.tags.join(" "),
             organization.notes
         )
         .to_lowercase()
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn groups(&self) -> Vec<String> {
         self.organization
             .values()
-            .map(|value| value.group.trim())
-            .filter(|group| !group.is_empty())
+            .filter_map(|value| {
+                let group = value
+                    .folder_id
+                    .as_deref()
+                    .and_then(|id| self.folder_slash_path(id))
+                    .unwrap_or_else(|| value.group.trim().to_owned());
+                (!group.is_empty()).then_some(group)
+            })
             .collect::<std::collections::BTreeSet<_>>()
             .into_iter()
-            .map(str::to_owned)
             .collect()
     }
 }
@@ -248,6 +289,9 @@ mod tests {
                 HostOrganization::from_inputs("生产", "DB,db,linux", "负责人 Alice").unwrap(),
             )
             .unwrap();
+        let stored = profiles.organization("root@a").clone();
+        assert_eq!(stored.group, "生产");
+        assert!(stored.folder_id.is_some());
         profiles.upsert(host("root@a"));
         profiles.rename("root@a", "root@b");
         let restored: SshProfiles =

@@ -13,9 +13,16 @@ struct OriginalFile {
     bytes: Option<Vec<u8>>,
 }
 
-fn read_original(root: &Path, name: &str) -> Result<OriginalFile, String> {
-    let path = restore_path(root, name)?;
-    if fs::symlink_metadata(&path).is_ok_and(|meta| meta.file_type().is_symlink()) {
+fn target_path(root: &Path, ssh_profiles_path: &Path, name: &str) -> Result<PathBuf, String> {
+    if name == "ssh_profiles.json" {
+        Ok(ssh_profiles_path.to_owned())
+    } else {
+        restore_path(root, name)
+    }
+}
+
+fn read_original(path: &Path, name: &str) -> Result<OriginalFile, String> {
+    if fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()) {
         return Err(format!("backup destination is a symbolic link: {name}"));
     }
     let bytes = match fs::read(path) {
@@ -26,15 +33,26 @@ fn read_original(root: &Path, name: &str) -> Result<OriginalFile, String> {
     Ok(OriginalFile { name: name.to_owned(), bytes })
 }
 
-fn write_originals(root: &Path, originals: &[OriginalFile]) -> Result<(), String> {
+fn write_originals(
+    root: &Path,
+    ssh_profiles_path: &Path,
+    originals: &[OriginalFile],
+) -> Result<(), String> {
     let paths = originals
         .iter()
-        .map(|file| restore_path(root, &file.name))
+        .map(|file| target_path(root, ssh_profiles_path, &file.name))
         .collect::<Result<Vec<_>, _>>()?;
     for (original, path) in originals.iter().zip(paths) {
         match &original.bytes {
-            Some(bytes) => crate::atomic_file::write(&path, bytes)
-                .map_err(|error| format!("undo {}: {error}", original.name))?,
+            Some(bytes) => {
+                if let Some(parent) = path.parent() {
+                    fs::create_dir_all(parent).map_err(|error| {
+                        format!("create recovery destination {}: {error}", parent.display())
+                    })?;
+                }
+                crate::atomic_file::write(&path, bytes)
+                    .map_err(|error| format!("undo {}: {error}", original.name))?
+            },
             None => match fs::remove_file(path) {
                 Ok(()) => {},
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},
@@ -50,11 +68,34 @@ pub(crate) fn restore_selected(
     selection: BackupSelection,
     passphrase: &str,
 ) -> Result<RestorePoint, String> {
-    restore_selected_at(crate::platform::dirs::data_dir(), archive, selection, passphrase)
+    restore_selected_at_with_ssh(
+        crate::platform::dirs::data_dir(),
+        &crate::ssh_profiles::profiles_path(),
+        archive,
+        selection,
+        passphrase,
+    )
 }
 
+#[cfg(test)]
 fn restore_selected_at(
     root: &Path,
+    archive: &BackupArchive,
+    selection: BackupSelection,
+    passphrase: &str,
+) -> Result<RestorePoint, String> {
+    restore_selected_at_with_ssh(
+        root,
+        &root.join("ssh_profiles.json"),
+        archive,
+        selection,
+        passphrase,
+    )
+}
+
+fn restore_selected_at_with_ssh(
+    root: &Path,
+    ssh_profiles_path: &Path,
     archive: &BackupArchive,
     selection: BackupSelection,
     passphrase: &str,
@@ -70,7 +111,10 @@ fn restore_selected_at(
     let originals = selected
         .entries
         .iter()
-        .map(|entry| read_original(root, &entry.name))
+        .map(|entry| {
+            let path = target_path(root, ssh_profiles_path, &entry.name)?;
+            read_original(&path, &entry.name)
+        })
         .collect::<Result<Vec<_>, _>>()?;
     // 精确保存原字节和“不存在”状态：撤回不能丢掉本机 SSH 偏好或留下恢复新建的文件。
     // 恢复点只在本机加密落盘，不经过会过滤凭据字段的可分享备份收集器。
@@ -88,8 +132,8 @@ fn restore_selected_at(
         .map_err(|error| format!("create recovery directory: {error}"))?;
     crate::atomic_file::write(&path, &packet)
         .map_err(|error| format!("save recovery point: {error}"))?;
-    if let Err(error) = restore_to(root, &selected) {
-        return match write_originals(root, &originals) {
+    if let Err(error) = restore_to_with_ssh(root, ssh_profiles_path, &selected) {
+        return match write_originals(root, ssh_profiles_path, &originals) {
             Ok(()) => Err(error),
             Err(rollback) => Err(format!("{error}; {rollback}; recovery: {}", path.display())),
         };
@@ -98,10 +142,25 @@ fn restore_selected_at(
 }
 
 pub(crate) fn undo(point: &RestorePoint, passphrase: &str) -> Result<(), String> {
-    undo_at(crate::platform::dirs::data_dir(), point, passphrase)
+    undo_at_with_ssh(
+        crate::platform::dirs::data_dir(),
+        &crate::ssh_profiles::profiles_path(),
+        point,
+        passphrase,
+    )
 }
 
+#[cfg(test)]
 fn undo_at(root: &Path, point: &RestorePoint, passphrase: &str) -> Result<(), String> {
+    undo_at_with_ssh(root, &root.join("ssh_profiles.json"), point, passphrase)
+}
+
+fn undo_at_with_ssh(
+    root: &Path,
+    ssh_profiles_path: &Path,
+    point: &RestorePoint,
+    passphrase: &str,
+) -> Result<(), String> {
     let packet = fs::read(&point.path).map_err(|error| format!("read recovery point: {error}"))?;
     let plaintext = decrypt_bytes(&packet, passphrase)?;
     let originals: Vec<OriginalFile> = serde_json::from_slice(&plaintext)
@@ -110,7 +169,7 @@ fn undo_at(root: &Path, point: &RestorePoint, passphrase: &str) -> Result<(), St
     if originals.iter().map(|file| &file.name).ne(point.names.iter()) {
         return Err("recovery target mismatch".into());
     }
-    write_originals(root, &originals)
+    write_originals(root, ssh_profiles_path, &originals)
 }
 
 #[cfg(test)]
@@ -262,5 +321,53 @@ mod tests {
         assert!(root.path().join("session.json").exists());
         undo_at(root.path(), &point, "correct horse").unwrap();
         assert!(!root.path().join("session.json").exists());
+    }
+
+    #[test]
+    fn selective_ssh_restore_and_undo_use_the_active_profiles_directory() {
+        let root = tempfile::tempdir().unwrap();
+        let active = tempfile::tempdir().unwrap();
+        let ssh_path = active.path().join("nested").join("ssh_profiles.json");
+        fs::create_dir_all(ssh_path.parent().unwrap()).unwrap();
+        let original = br#"{"version":2,"profiles":[]}"#;
+        fs::write(&ssh_path, original).unwrap();
+        let archive = BackupArchive {
+            manifest: BackupManifest {
+                version: 1,
+                device: String::new(),
+                categories: vec![BackupCategory::Ssh],
+            },
+            entries: vec![BackupEntry {
+                category: BackupCategory::Ssh,
+                name: "ssh_profiles.json".into(),
+                bytes: br#"{"version":2,"profiles":[],"usernames":["restored"]}"#.to_vec(),
+            }],
+        };
+        let selection = BackupSelection::from_categories([BackupCategory::Ssh]);
+        let point = restore_selected_at_with_ssh(
+            root.path(),
+            &ssh_path,
+            &archive,
+            selection,
+            "correct horse",
+        )
+        .unwrap();
+        assert_ne!(fs::read(&ssh_path).unwrap(), original);
+        assert!(!root.path().join("ssh_profiles.json").exists());
+        undo_at_with_ssh(root.path(), &ssh_path, &point, "correct horse").unwrap();
+        assert_eq!(fs::read(&ssh_path).unwrap(), original);
+
+        fs::remove_file(&ssh_path).unwrap();
+        let point = restore_selected_at_with_ssh(
+            root.path(),
+            &ssh_path,
+            &archive,
+            selection,
+            "correct horse",
+        )
+        .unwrap();
+        assert!(ssh_path.exists());
+        undo_at_with_ssh(root.path(), &ssh_path, &point, "correct horse").unwrap();
+        assert!(!ssh_path.exists());
     }
 }

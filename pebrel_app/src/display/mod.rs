@@ -1732,12 +1732,12 @@ impl Display {
             nebula_saved_hosts: settings_init.saved_hosts.clone(),
             nebula_hidden_hosts: settings_init.hidden_hosts.clone(),
             nebula_ssh_labels: crate::ssh_profiles::SshProfiles::load(
-                &nebula_data_dir().join("ssh_profiles.json"),
+                &crate::ssh_profiles::profiles_path(),
             )
             .map(|profiles| profiles.labels())
             .unwrap_or_default(),
             nebula_ssh_icons: crate::ssh_profiles::SshProfiles::load(
-                &nebula_data_dir().join("ssh_profiles.json"),
+                &crate::ssh_profiles::profiles_path(),
             )
             .map(|profiles| profiles.icons())
             .unwrap_or_default(),

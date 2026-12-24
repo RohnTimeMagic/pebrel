@@ -69,8 +69,10 @@ mod reset;
 pub use reset::restore_default_settings;
 mod paths;
 pub use paths::{
-    adopt_legacy_data_file, canonical_data_file_name, default_settings_dir, is_migration_artifact,
-    legacy_data_file_name, migrate_legacy_data, settings_dir, settings_dir_override, settings_path,
+    SSH_PROFILES_DIR_KEY, adopt_legacy_data_file, canonical_data_file_name, default_settings_dir,
+    is_migration_artifact, legacy_data_file_name, migrate_legacy_data, settings_dir,
+    settings_dir_override, settings_path, ssh_profiles_dir, ssh_profiles_path,
+    validate_ssh_profiles_dir,
 };
 
 /// `nebula_settings.txt` 的键值视图。行格式 `key=value`；键大小写不敏感，

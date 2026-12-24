@@ -215,7 +215,7 @@ impl SshDestination {
     /// 使用系统 SSH 的离线配置展开能力解析别名、用户名、端口和 IdentityFile。
     /// 这能保持用户现有 `~/.ssh/config` 行为，同时网络连接仍完全由 Rust 传输层承担。
     fn resolve(value: &str) -> io::Result<Self> {
-        let path = crate::display::nebula_data_dir().join("ssh_profiles.json");
+        let path = crate::ssh_profiles::profiles_path();
         let profiles = crate::ssh_profiles::SshProfiles::load(&path)?;
         Self::resolve_profile(value, &profiles)
     }
@@ -704,7 +704,7 @@ async fn resolve_connection_route(
     let profile = profile.clone();
     tokio::task::spawn_blocking(move || {
         let global = crate::ssh_proxy::SshProxyConfig::load_global();
-        let path = crate::display::nebula_data_dir().join("ssh_profiles.json");
+        let path = crate::ssh_profiles::profiles_path();
         let profiles = crate::ssh_profiles::SshProfiles::load(&path)
             .map_err(|err| format!("读取 SSH 主机配置失败: {err}"))?;
         route::resolve_route_with(
@@ -968,7 +968,7 @@ pub(crate) async fn exec_private(
 async fn open_exec_channel(
     raw_destination: &str,
 ) -> Result<russh::Channel<russh::client::Msg>, SessionError> {
-    let profiles_path = crate::display::nebula_data_dir().join("ssh_profiles.json");
+    let profiles_path = crate::ssh_profiles::profiles_path();
     let raw = raw_destination.to_owned();
     let (destination, profile) = tokio::task::spawn_blocking(move || {
         let destination = SshDestination::resolve(&raw)?;
@@ -987,7 +987,7 @@ async fn open_exec_channel(
 pub(crate) async fn open_sftp(
     raw_destination: &str,
 ) -> Result<russh_sftp::client::SftpSession, SessionError> {
-    let profiles_path = crate::display::nebula_data_dir().join("ssh_profiles.json");
+    let profiles_path = crate::ssh_profiles::profiles_path();
     let raw = raw_destination.to_owned();
     let (destination, profile) = tokio::task::spawn_blocking(move || {
         let destination = SshDestination::resolve(&raw)?;
@@ -1331,7 +1331,7 @@ async fn proxy_test_stream(
                             error: error.to_string(),
                         }
                     })?;
-                    let path = crate::display::nebula_data_dir().join("ssh_profiles.json");
+                    let path = crate::ssh_profiles::profiles_path();
                     let profile = crate::ssh_profiles::SshProfiles::load(&path)
                         .map_err(|error| ProxyTestFailure::JumpResolve {
                             target: spec.clone(),

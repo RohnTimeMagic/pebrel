@@ -17,6 +17,7 @@ pub(super) enum SidebarGrouping {
     #[default]
     None,
     Project,
+    SshGroup,
     Shell,
 }
 
@@ -25,6 +26,7 @@ impl SidebarGrouping {
         match self {
             Self::None => Message::ChromeTabGroupingNone,
             Self::Project => Message::ChromeTabGroupingProject,
+            Self::SshGroup => Message::ChromeTabGroupingSshGroup,
             Self::Shell => Message::ChromeTabGroupingShell,
         }
     }
@@ -86,6 +88,8 @@ enum MenuCommand {
 pub(super) enum TabGroup {
     Directory { path: String, distro: Option<String> },
     Host(String),
+    SshFolder(String),
+    SshUngrouped,
     Shell(String),
     Agents,
     Terminal,
@@ -103,7 +107,8 @@ impl TabGroup {
                     None => name.to_owned().into(),
                 }
             },
-            Self::Host(name) | Self::Shell(name) => name.clone().into(),
+            Self::Host(name) | Self::SshFolder(name) | Self::Shell(name) => name.clone().into(),
+            Self::SshUngrouped => language.text(Message::ChromeTabGroupingSshUngrouped).into(),
             Self::Agents => language.text(Message::ChromeTabGroupingAgents).into(),
             Self::Terminal => language.text(Message::ChromeTabGroupingTerminal).into(),
             Self::Files => language.text(Message::ChromeTabGroupingFiles).into(),
@@ -117,6 +122,7 @@ impl TabGroup {
                 Some(format!("{distro} · {path}").into())
             },
             Self::Directory { path, distro: None } => Some(path.clone().into()),
+            Self::SshFolder(path) => Some(path.clone().into()),
             _ => None,
         }
     }
@@ -220,7 +226,10 @@ impl NebulaWorkspace {
             return TabGroup::Settings;
         }
         if let WorkspaceTab::Sleeping(saved) = tab {
-            if self.sidebar_tab_layout.grouping == SidebarGrouping::Project {
+            if matches!(
+                self.sidebar_tab_layout.grouping,
+                SidebarGrouping::Project | SidebarGrouping::SshGroup
+            ) {
                 return local_tab_directory_group(&saved.cwd.to_string_lossy(), None)
                     .unwrap_or(TabGroup::Terminal);
             }
@@ -235,6 +244,16 @@ impl NebulaWorkspace {
             if let Some(group) = local_tab_directory_group(&terminal.cwd, terminal.wsl_distro()) {
                 return group;
             }
+        } else if self.sidebar_tab_layout.grouping == SidebarGrouping::SshGroup {
+            match terminal.ssh_grouping() {
+                Some(Some(path)) => return TabGroup::SshFolder(path.to_owned()),
+                Some(None) => return TabGroup::SshUngrouped,
+                None => {},
+            }
+            if let Some(group) = local_tab_directory_group(&terminal.cwd, terminal.wsl_distro()) {
+                return group;
+            }
+            return TabGroup::Terminal;
         } else {
             let agent = terminal
                 .ai_session
@@ -506,8 +525,12 @@ impl NebulaWorkspace {
             menu = menu
                 .grouping(trigger_bounds)
                 .item(PopupMenuItem::label(language.text(Message::ChromeTabGroupingSection)));
-            for choice in [SidebarGrouping::None, SidebarGrouping::Project, SidebarGrouping::Shell]
-            {
+            for choice in [
+                SidebarGrouping::None,
+                SidebarGrouping::Project,
+                SidebarGrouping::SshGroup,
+                SidebarGrouping::Shell,
+            ] {
                 menu = menu.choice(
                     command(choice.message(), MenuCommand::Group(choice)),
                     grouping == choice,
@@ -696,5 +719,44 @@ mod tests {
         let (_, group) = rows.group_span(0).unwrap();
         assert!(!group.contains(&rows.index_of(1).unwrap()));
         assert!(!group.contains(&rows.index_of(2).unwrap()));
+    }
+
+    #[test]
+    fn ssh_grouping_merges_full_folder_paths_and_separates_ungrouped_ssh() {
+        let folder = TabGroup::SshFolder("个人 / 测试".to_owned());
+        assert_eq!(folder.label(UiLanguage::EnUs).as_ref(), "个人 / 测试");
+        assert_eq!(folder.directory_path().as_deref(), Some("个人 / 测试"));
+        assert_eq!(
+            TabGroup::SshUngrouped.label(UiLanguage::EnUs).as_ref(),
+            "Ungrouped SSH"
+        );
+        assert_eq!(TabGroup::SshUngrouped.directory_path(), None);
+        let rows = SidebarTabRows::grouped(
+            [
+                folder.clone(),
+                TabGroup::SshUngrouped,
+                folder.clone(),
+                TabGroup::Directory { path: "/work/app".to_owned(), distro: None },
+            ]
+            .into_iter()
+            .enumerate(),
+            &BTreeSet::new(),
+        );
+        assert_eq!(
+            rows.row(0),
+            Some(SidebarTabRow::Group { group: folder, count: 2, collapsed: false })
+        );
+        assert_eq!(rows.row(1), Some(SidebarTabRow::Tab(0)));
+        assert_eq!(rows.row(2), Some(SidebarTabRow::Tab(2)));
+        assert_eq!(
+            rows.row(3),
+            Some(SidebarTabRow::Group {
+                group: TabGroup::SshUngrouped,
+                count: 1,
+                collapsed: false,
+            })
+        );
+        assert_eq!(rows.row(4), Some(SidebarTabRow::Tab(1)));
+        assert_eq!(rows.row(6), Some(SidebarTabRow::Tab(3)));
     }
 }

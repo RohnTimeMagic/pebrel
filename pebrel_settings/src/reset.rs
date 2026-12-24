@@ -370,6 +370,13 @@ mod tests {
     }
 
     #[test]
+    fn reset_preserves_custom_ssh_profiles_directory() {
+        let original = "ssh_profiles_dir=/custom/ssh\ncustom_data=keep\n";
+        let restored = default_settings_text(original);
+        assert_eq!(restored, "ssh_profiles_dir=/custom/ssh\ncustom_data=keep\n");
+    }
+
+    #[test]
     fn reset_removes_all_overrides_and_keeps_user_data() {
         let text = "# preferences\r\n THEME = Nord\r\ncopy_on_select=1\nkeybind=ctrl+x:Copy\nFONT_SIZE=30\nexecutor=custom\nblur=acrylic\nopacity=0.65\nbackground=#101216\ntheme_foreground=#d6dae6\ncustom_theme=my-night\nssh_hosts=saved-host\nai_provider=custom\nfuture_setting=keep\n";
         let result = default_settings_text(text);
