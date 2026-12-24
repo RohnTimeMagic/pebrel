@@ -182,10 +182,12 @@ impl SshProfiles {
         path: &Path,
         _lease: &crate::atomic_file::LifetimeFileLock,
     ) -> io::Result<()> {
-        self.validate_folders().map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        self.validate_folders()
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
         self.migrate_legacy_groups()
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-        self.validate_folders().map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        self.validate_folders()
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
         self.sync_group_mirrors();
         self.validate_folder_memberships()
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;

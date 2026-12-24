@@ -32,8 +32,7 @@ fn copied_host_pane_title_uses_the_connection_target(cx: &mut TestAppContext) {
 #[gpui::test]
 fn directional_focus_from_zoom_uses_the_neighbour_in_the_split_layout(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().unwrap();
-    let (workspace, mut window, ids) =
-        open_split_fixture(cx, directory.path());
+    let (workspace, mut window, ids) = open_split_fixture(cx, directory.path());
     window.update(|window, cx| {
         workspace.update(cx, |this, cx| {
             let WorkspaceTab::Terminal { tree, .. } = &mut this.tabs[0] else { panic!() };

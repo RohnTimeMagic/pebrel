@@ -132,9 +132,10 @@ impl TerminalView {
 
     pub(super) fn refresh_ssh_label(&mut self) {
         let directory = active_ssh_profiles_dir();
-        let identity = self.ssh_destination.as_deref().and_then(|destination| {
-            saved_ssh_identity(destination, &directory)
-        });
+        let identity = self
+            .ssh_destination
+            .as_deref()
+            .and_then(|destination| saved_ssh_identity(destination, &directory));
         match identity {
             Some(identity) => {
                 self.ssh_label = identity.label;

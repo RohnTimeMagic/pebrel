@@ -653,16 +653,11 @@ impl SettingsPane {
             .sum();
         let list_height = content_height.clamp(HOST_ROW_HEIGHT, HOST_ROW_HEIGHT * 8.0);
         let owner = cx.entity().downgrade();
-        let host_rows = gpui::list(
-            self.ssh_library.scroll.clone(),
-            move |index, _window, cx| {
-                owner
-                    .update(cx, |this, cx| {
-                        this.render_library_row(index, &labels, &icons, cx)
-                    })
-                    .unwrap_or_else(|_| div().into_any_element())
-            },
-        )
+        let host_rows = gpui::list(self.ssh_library.scroll.clone(), move |index, _window, cx| {
+            owner
+                .update(cx, |this, cx| this.render_library_row(index, &labels, &icons, cx))
+                .unwrap_or_else(|_| div().into_any_element())
+        })
         .w_full()
         .h(px(list_height));
 
@@ -869,9 +864,8 @@ fn host_actions(
     }))
     .item(PopupMenuItem::new(language.text(Message::HostsMoveToFolder)).on_click(
         move |_, window, cx| {
-            let _ = move_owner.update(cx, |this, cx| {
-                this.open_move_host_dialog(&move_host, window, cx)
-            });
+            let _ = move_owner
+                .update(cx, |this, cx| this.open_move_host_dialog(&move_host, window, cx));
         },
     ))
     .item(

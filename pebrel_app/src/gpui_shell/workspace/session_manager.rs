@@ -20,25 +20,10 @@ const EMPTY_HEIGHT: f32 = 96.0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum SessionRow {
-    Root {
-        collapsed: bool,
-        count: usize,
-    },
-    Folder {
-        id: String,
-        depth: usize,
-        name: String,
-        path: String,
-        count: usize,
-        collapsed: bool,
-    },
-    Host {
-        host: String,
-        depth: usize,
-    },
-    Empty {
-        searching: bool,
-    },
+    Root { collapsed: bool, count: usize },
+    Folder { id: String, depth: usize, name: String, path: String, count: usize, collapsed: bool },
+    Host { host: String, depth: usize },
+    Empty { searching: bool },
 }
 
 pub(super) struct SessionManagerState {
@@ -123,9 +108,9 @@ impl SessionManagerState {
 
     fn selected_row_index(&self) -> Option<usize> {
         let selected = self.selected.as_deref()?;
-        self.rows.iter().position(
-            |row| matches!(row, SessionRow::Host { host, .. } if host == selected),
-        )
+        self.rows
+            .iter()
+            .position(|row| matches!(row, SessionRow::Host { host, .. } if host == selected))
     }
 
     fn host_label(&self, host: &str) -> String {
@@ -212,9 +197,7 @@ fn push_folder_rows(
         return;
     }
     let is_collapsed = collapsed.contains(&folder.id) && !search_active;
-    let path = profiles
-        .folder_display_path(&folder.id)
-        .unwrap_or_else(|| folder.name.clone());
+    let path = profiles.folder_display_path(&folder.id).unwrap_or_else(|| folder.name.clone());
     rows.push(SessionRow::Folder {
         id: folder.id.clone(),
         depth,
@@ -252,11 +235,7 @@ impl NebulaWorkspace {
     }
 
     pub(super) fn visible_session_manager_width(&self, window: &Window, cx: &App) -> f32 {
-        if self.sidebar_visible(window, cx) {
-            self.effective_sidebar_width(window)
-        } else {
-            0.0
-        }
+        if self.sidebar_visible(window, cx) { self.effective_sidebar_width(window) } else { 0.0 }
     }
 
     /// The left rail is visible unless collapsed, settings open, reader focus active,
@@ -303,10 +282,9 @@ impl NebulaWorkspace {
             InputEvent::Change => {
                 let query = input.read(cx).value().to_string();
                 self.session_manager.rebuild_rows(&query);
-                self.session_manager.scroll.scroll_to(gpui::ListOffset {
-                    item_ix: 0,
-                    offset_in_item: px(0.0),
-                });
+                self.session_manager
+                    .scroll
+                    .scroll_to(gpui::ListOffset { item_ix: 0, offset_in_item: px(0.0) });
                 cx.notify();
             },
             InputEvent::PressEnter { .. } => {
@@ -461,12 +439,7 @@ impl NebulaWorkspace {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
-        let focused = self
-            .session_manager
-            .search
-            .read(cx)
-            .focus_handle(cx)
-            .is_focused(window);
+        let focused = self.session_manager.search.read(cx).focus_handle(cx).is_focused(window);
         let wrapper = div()
             .id("session-manager-search")
             .debug_selector(|| "session-manager-search".into())
@@ -555,9 +528,13 @@ impl NebulaWorkspace {
                 .size_full(),
             )
             .child(
-                div().absolute().top_0().right(px(0.0)).bottom_0().w(px(10.0)).child(
-                    Scrollbar::vertical(&scroll),
-                ),
+                div()
+                    .absolute()
+                    .top_0()
+                    .right(px(0.0))
+                    .bottom_0()
+                    .w(px(10.0))
+                    .child(Scrollbar::vertical(&scroll)),
             )
             .into_any_element()
     }
@@ -745,7 +722,12 @@ impl NebulaWorkspace {
             })
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 cx.stop_propagation();
-                this.session_manager_click_host(click_host.clone(), event.click_count(), window, cx);
+                this.session_manager_click_host(
+                    click_host.clone(),
+                    event.click_count(),
+                    window,
+                    cx,
+                );
             }))
             .child(crate::gpui_shell::widgets::host_icon(os_icon, 18.0, muted))
             .child(
@@ -776,7 +758,11 @@ impl NebulaWorkspace {
         .into_any_element()
     }
 
-    fn render_session_empty_row(&self, searching: bool, cx: &mut Context<Self>) -> gpui::AnyElement {
+    fn render_session_empty_row(
+        &self,
+        searching: bool,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
         let language = crate::gpui_shell::config::ui_language(cx);
         let message = if searching {
             Message::HostsSessionManagerNoMatches
@@ -836,12 +822,7 @@ impl NebulaWorkspace {
         }
     }
 
-    fn activate_session_host(
-        &mut self,
-        host: String,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn activate_session_host(&mut self, host: String, window: &mut Window, cx: &mut Context<Self>) {
         self.session_manager.selected = Some(host.clone());
         #[cfg(all(test, feature = "gpui-test-support"))]
         {

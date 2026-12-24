@@ -186,7 +186,8 @@ impl NebulaWorkspace {
         // the tab widths already use the target width would make the tabs jump
         // against their own layout every frame.
         let rail_reserve = div().w(px(manager_w)).into_any_element();
-        let session_manager_button = self.render_session_manager_toggle(window, settings_active, cx);
+        let session_manager_button =
+            self.render_session_manager_toggle(window, settings_active, cx);
         let port_forward_button = self.render_port_forward_button(cx);
         let theme = cx.theme();
         let muted = theme.muted_foreground;

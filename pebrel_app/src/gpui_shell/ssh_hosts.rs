@@ -31,12 +31,11 @@ fn parse_list(value: Option<&str>) -> Vec<String> {
 impl SshHostLists {
     pub fn load() -> Self {
         let raw = pebrel_settings::RawSettings::load();
-        let (profiles, load_error) = match crate::ssh_profiles::SshProfiles::load(
-            &crate::ssh_profiles::profiles_path(),
-        ) {
-            Ok(profiles) => (profiles, None),
-            Err(error) => (Default::default(), Some(error.to_string())),
-        };
+        let (profiles, load_error) =
+            match crate::ssh_profiles::SshProfiles::load(&crate::ssh_profiles::profiles_path()) {
+                Ok(profiles) => (profiles, None),
+                Err(error) => (Default::default(), Some(error.to_string())),
+            };
         Self {
             profiles,
             load_error,

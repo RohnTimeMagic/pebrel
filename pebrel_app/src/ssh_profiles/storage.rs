@@ -153,20 +153,17 @@ mod tests {
         super::super::detected_os::remember(&current_path, "root@example.com", "debian").unwrap();
         let target_dir = current_dir.parent().unwrap().join("target");
         let mut persisted = None;
-        let outcome = switch_profiles(
-            &current_path,
-            &default_dir,
-            &target_dir,
-            false,
-            |setting| {
-                persisted = setting.map(Path::to_owned);
-                Ok(())
-            },
-        )
+        let outcome = switch_profiles(&current_path, &default_dir, &target_dir, false, |setting| {
+            persisted = setting.map(Path::to_owned);
+            Ok(())
+        })
         .unwrap();
         assert_eq!(outcome, SwitchOutcome::Copied);
         assert_eq!(persisted.as_deref(), Some(target_dir.as_path()));
-        assert_eq!(std::fs::read(target_dir.join(PROFILES_FILE)).unwrap(), std::fs::read(&current_path).unwrap());
+        assert_eq!(
+            std::fs::read(target_dir.join(PROFILES_FILE)).unwrap(),
+            std::fs::read(&current_path).unwrap()
+        );
         assert!(target_dir.join(DETECTED_OS_FILE).exists());
     }
 
@@ -210,11 +207,12 @@ mod tests {
         profiles.upsert(profiles.for_destination("root@current"));
         profiles.save(&current_path).unwrap();
         let mut persisted = Some(PathBuf::from("placeholder"));
-        let outcome = switch_profiles(&current_path, &default_dir, &default_dir, false, |setting| {
-            persisted = setting.map(Path::to_owned);
-            Ok(())
-        })
-        .unwrap();
+        let outcome =
+            switch_profiles(&current_path, &default_dir, &default_dir, false, |setting| {
+                persisted = setting.map(Path::to_owned);
+                Ok(())
+            })
+            .unwrap();
         assert_eq!(outcome, SwitchOutcome::Copied);
         assert_eq!(persisted, None);
         assert!(default_dir.join(PROFILES_FILE).exists());
@@ -236,6 +234,9 @@ mod tests {
         })
         .unwrap();
         assert_eq!(outcome, SwitchOutcome::Unchanged);
-        assert!(switch_profiles(&current_path, &default_dir, Path::new("relative"), false, |_| Ok(())).is_err());
+        assert!(
+            switch_profiles(&current_path, &default_dir, Path::new("relative"), false, |_| Ok(()))
+                .is_err()
+        );
     }
 }

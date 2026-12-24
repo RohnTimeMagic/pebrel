@@ -80,10 +80,7 @@ impl SshProfiles {
     }
 
     pub(crate) fn folders_under(&self, parent: Option<&str>) -> Vec<&SshFolder> {
-        self.folders
-            .iter()
-            .filter(|folder| folder.parent.as_deref() == parent)
-            .collect()
+        self.folders.iter().filter(|folder| folder.parent.as_deref() == parent).collect()
     }
 
     pub(crate) fn host_folder_id(&self, identity: &str) -> Option<&str> {
@@ -114,9 +111,7 @@ impl SshProfiles {
             return Err("At most 512 SSH folders are allowed".into());
         }
         let parent_depth = match parent {
-            Some(parent) => {
-                self.folder_path(parent).ok_or("Parent SSH folder is invalid")?.len()
-            },
+            Some(parent) => self.folder_path(parent).ok_or("Parent SSH folder is invalid")?.len(),
             None => 0,
         };
         if parent_depth >= MAX_FOLDER_DEPTH {
@@ -126,11 +121,7 @@ impl SshProfiles {
             return Err("A folder with this name already exists here".into());
         }
         let id = self.new_folder_id()?;
-        self.folders.push(SshFolder {
-            id: id.clone(),
-            name,
-            parent: parent.map(str::to_owned),
-        });
+        self.folders.push(SshFolder { id: id.clone(), name, parent: parent.map(str::to_owned) });
         Ok(id)
     }
 
@@ -169,10 +160,9 @@ impl SshProfiles {
                 continue;
             };
             let mut name = child.name.clone();
-            if occupied
-                .iter()
-                .any(|(candidate_parent, candidate)| candidate_parent == &parent && *candidate == name.to_lowercase())
-            {
+            if occupied.iter().any(|(candidate_parent, candidate)| {
+                candidate_parent == &parent && *candidate == name.to_lowercase()
+            }) {
                 let base = name.clone();
                 for suffix_index in 2..=9999 {
                     let suffix = format!(" ({suffix_index})");
@@ -240,11 +230,8 @@ impl SshProfiles {
     }
 
     pub(super) fn ensure_folder_path(&mut self, group: &str) -> Result<String, String> {
-        let raw_segments: Vec<&str> = group
-            .split('/')
-            .map(str::trim)
-            .filter(|segment| !segment.is_empty())
-            .collect();
+        let raw_segments: Vec<&str> =
+            group.split('/').map(str::trim).filter(|segment| !segment.is_empty()).collect();
         if raw_segments.is_empty() {
             return Err("A folder path cannot be empty".into());
         }
@@ -263,9 +250,7 @@ impl SshProfiles {
             let existing = self
                 .folders
                 .iter()
-                .find(|folder| {
-                    folder.parent == parent && folder.name.eq_ignore_ascii_case(&name)
-                })
+                .find(|folder| folder.parent == parent && folder.name.eq_ignore_ascii_case(&name))
                 .map(|folder| folder.id.clone());
             parent = match existing {
                 Some(id) => Some(id),

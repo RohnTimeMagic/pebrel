@@ -40,7 +40,8 @@ fn rows_for(
 }
 
 fn host_row_index(rows: &[SessionRow], host: &str) -> Option<usize> {
-    rows.iter().position(|row| matches!(row, SessionRow::Host { host: row_host, .. } if row_host == host))
+    rows.iter()
+        .position(|row| matches!(row, SessionRow::Host { host: row_host, .. } if row_host == host))
 }
 
 fn host_selector(host: &str) -> String {
@@ -94,8 +95,12 @@ fn collapsing_hides_descendants_and_search_auto_expands_them() {
 
     let searched = rows_for(&lists, &collapsed, true, "beta");
     assert_eq!(searched[0], SessionRow::Root { collapsed: false, count: 1 });
-    assert!(searched.iter().any(|row| matches!(row, SessionRow::Folder { name, collapsed: false, .. } if name == "个人")));
-    assert!(searched.iter().any(|row| matches!(row, SessionRow::Folder { name, collapsed: false, .. } if name == "测试")));
+    assert!(searched.iter().any(
+        |row| matches!(row, SessionRow::Folder { name, collapsed: false, .. } if name == "个人")
+    ));
+    assert!(searched.iter().any(
+        |row| matches!(row, SessionRow::Folder { name, collapsed: false, .. } if name == "测试")
+    ));
     assert!(host_row_index(&searched, "root@beta.example").is_some());
     assert_eq!(host_row_index(&searched, "root@alpha.example"), None);
 
@@ -206,7 +211,8 @@ fn session_manager_selects_connects_filters_collapses_and_resizes(cx: &mut TestA
     });
     draw(&mut window);
 
-    let panel = window.debug_bounds("session-manager-panel").expect("session manager visible by default");
+    let panel =
+        window.debug_bounds("session-manager-panel").expect("session manager visible by default");
     assert_eq!(panel.size.width, px(DEFAULT_WIDTH));
     assert!(window.debug_bounds("session-manager-search").is_some());
     assert!(window.debug_bounds("session-manager-root-0").is_some());
@@ -234,7 +240,10 @@ fn session_manager_selects_connects_filters_collapses_and_resizes(cx: &mut TestA
     });
     draw(&mut window);
     workspace.read_with(&window, |workspace, _| {
-        assert_eq!(workspace.session_manager.connect_log.as_deref(), Some(&["root@beta.example".to_owned()][..]));
+        assert_eq!(
+            workspace.session_manager.connect_log.as_deref(),
+            Some(&["root@beta.example".to_owned()][..])
+        );
     });
 
     let alpha_selector = host_selector("root@alpha.example");
@@ -282,7 +291,10 @@ fn session_manager_selects_connects_filters_collapses_and_resizes(cx: &mut TestA
     let gamma_selector = host_selector("root@gamma.example");
     assert!(selector_bounds(&mut window, &gamma_selector).is_some());
     assert_eq!(
-        workspace.read_with(&window, |workspace, _| host_row_index(&workspace.session_manager.rows, "root@beta.example")),
+        workspace.read_with(&window, |workspace, _| host_row_index(
+            &workspace.session_manager.rows,
+            "root@beta.example"
+        )),
         None
     );
     window.simulate_input(" missing");
@@ -291,7 +303,10 @@ fn session_manager_selects_connects_filters_collapses_and_resizes(cx: &mut TestA
 
     window.update(|window, cx| {
         workspace.update(cx, |workspace, cx| {
-            workspace.session_manager.search.update(cx, |input, cx| input.set_value("", window, cx));
+            workspace
+                .session_manager
+                .search
+                .update(cx, |input, cx| input.set_value("", window, cx));
             cx.notify();
         });
     });
@@ -318,4 +333,3 @@ fn session_manager_selects_connects_filters_collapses_and_resizes(cx: &mut TestA
     draw(&mut window);
     assert!(window.debug_bounds("session-manager-panel").is_some());
 }
-

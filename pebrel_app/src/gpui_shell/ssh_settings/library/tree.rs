@@ -8,18 +8,8 @@ pub(super) const FOLDER_ROW_HEIGHT: f32 = 34.0;
 
 #[derive(Clone)]
 pub(super) enum LibraryRow {
-    Folder {
-        id: String,
-        depth: usize,
-        name: String,
-        path: String,
-        count: usize,
-        collapsed: bool,
-    },
-    Host {
-        host: String,
-        depth: usize,
-    },
+    Folder { id: String, depth: usize, name: String, path: String, count: usize, collapsed: bool },
+    Host { host: String, depth: usize },
 }
 
 impl SettingsPane {
@@ -79,9 +69,9 @@ impl SettingsPane {
 
     pub(super) fn scroll_to_library_host(&mut self, host: &str, cx: &gpui::App) {
         let rows = self.library_tree_rows(cx);
-        if let Some(index) = rows.iter().position(|row| {
-            matches!(row, LibraryRow::Host { host: row_host, .. } if row_host == host)
-        }) {
+        if let Some(index) = rows.iter().position(
+            |row| matches!(row, LibraryRow::Host { host: row_host, .. } if row_host == host),
+        ) {
             self.ssh_library
                 .scroll
                 .scroll_to(gpui::ListOffset { item_ix: index, offset_in_item: px(0.0) });
@@ -228,9 +218,8 @@ impl SettingsPane {
             (Some(_), None) => language.text(Message::HostsNewSubfolder),
             (None, None) => language.text(Message::CommonNewFolder),
         };
-        let input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(language.text(Message::CommonName))
-        });
+        let input = cx
+            .new(|cx| InputState::new(window, cx).placeholder(language.text(Message::CommonName)));
         input.update(cx, |input, cx| input.set_value(initial, window, cx));
         let dialog_input = input.clone();
         let pane = cx.entity().downgrade();
@@ -242,11 +231,7 @@ impl SettingsPane {
             center_modal_dialog(dialog, window, 220.0)
                 .close_button(false)
                 .title(title)
-                .child(
-                    Input::new(&dialog_input)
-                        .w_full()
-                        .accessibility_id("ssh-folder-name"),
-                )
+                .child(Input::new(&dialog_input).w_full().accessibility_id("ssh-folder-name"))
                 .footer(
                     DialogFooter::new()
                         .child(div().flex_1())
@@ -270,13 +255,7 @@ impl SettingsPane {
                     let name = save_input.read(cx).value().to_string();
                     let Some(pane) = save_pane.upgrade() else { return true };
                     pane.update(cx, |this, cx| {
-                        this.apply_folder_name(
-                            parent.clone(),
-                            rename_id.clone(),
-                            name,
-                            window,
-                            cx,
-                        )
+                        this.apply_folder_name(parent.clone(), rename_id.clone(), name, window, cx)
                     })
                 })
         });
@@ -402,7 +381,8 @@ impl SettingsPane {
         cx: &mut Context<Self>,
     ) {
         if !self.ssh_hosts.profiles.contains(host) {
-            self.ssh_status = Some(SshStatus::Error("Save the host before its organization".into()));
+            self.ssh_status =
+                Some(SshStatus::Error("Save the host before its organization".into()));
             cx.notify();
             return;
         }
@@ -437,14 +417,9 @@ impl SettingsPane {
                 .close_button(false)
                 .title(language.text(Message::HostsMoveToFolder))
                 .child(list)
-                .footer(
-                    DialogFooter::new().child(div().flex_1()).child(
-                        DialogClose::new().child(
-                            Button::new("ssh-move-cancel")
-                                .label(language.text(Message::CommonCancel)),
-                        ),
-                    ),
-                )
+                .footer(DialogFooter::new().child(div().flex_1()).child(DialogClose::new().child(
+                    Button::new("ssh-move-cancel").label(language.text(Message::CommonCancel)),
+                )))
         });
         cx.notify();
     }
@@ -511,9 +486,7 @@ fn push_folder_rows(
         return;
     }
     let is_collapsed = collapsed.contains(&folder.id) && !search_active;
-    let path = profiles
-        .folder_display_path(&folder.id)
-        .unwrap_or_else(|| folder.name.clone());
+    let path = profiles.folder_display_path(&folder.id).unwrap_or_else(|| folder.name.clone());
     rows.push(LibraryRow::Folder {
         id: folder.id.clone(),
         depth,
@@ -553,9 +526,7 @@ fn folder_choices(
         .chain(profiles.folders().iter().map(|folder| {
             (
                 Some(folder.id.clone()),
-                profiles
-                    .folder_display_path(&folder.id)
-                    .unwrap_or_else(|| folder.name.clone()),
+                profiles.folder_display_path(&folder.id).unwrap_or_else(|| folder.name.clone()),
             )
         }))
         .collect()
@@ -580,32 +551,25 @@ fn folder_actions(
     let child_id = folder_id.clone();
     let rename_id = folder_id.clone();
     let delete_id = folder_id;
-    menu.item(
-        PopupMenuItem::new(language.text(Message::HostsNewSubfolder)).on_click(
-            move |_, window, cx| {
-                let _ = child_owner.update(cx, |this, cx| {
-                    this.open_folder_name_dialog(Some(child_id.clone()), None, window, cx)
-                });
-            },
-        ),
-    )
-    .item(
-        PopupMenuItem::new(language.text(Message::HostsRenameFolder)).on_click(
-            move |_, window, cx| {
-                let _ = rename_owner.update(cx, |this, cx| {
-                    this.open_folder_name_dialog(None, Some(rename_id.clone()), window, cx)
-                });
-            },
-        ),
-    )
+    menu.item(PopupMenuItem::new(language.text(Message::HostsNewSubfolder)).on_click(
+        move |_, window, cx| {
+            let _ = child_owner.update(cx, |this, cx| {
+                this.open_folder_name_dialog(Some(child_id.clone()), None, window, cx)
+            });
+        },
+    ))
+    .item(PopupMenuItem::new(language.text(Message::HostsRenameFolder)).on_click(
+        move |_, window, cx| {
+            let _ = rename_owner.update(cx, |this, cx| {
+                this.open_folder_name_dialog(None, Some(rename_id.clone()), window, cx)
+            });
+        },
+    ))
     .separator()
-    .item(
-        PopupMenuItem::new(language.text(Message::HostsDeleteFolder)).on_click(
-            move |_, window, cx| {
-                let _ = delete_owner.update(cx, |this, cx| {
-                    this.confirm_delete_folder(delete_id.clone(), window, cx)
-                });
-            },
-        ),
-    )
+    .item(PopupMenuItem::new(language.text(Message::HostsDeleteFolder)).on_click(
+        move |_, window, cx| {
+            let _ = delete_owner
+                .update(cx, |this, cx| this.confirm_delete_folder(delete_id.clone(), window, cx));
+        },
+    ))
 }

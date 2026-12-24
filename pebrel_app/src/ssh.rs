@@ -672,15 +672,14 @@ pub fn run(mut args: Vec<String>) -> i32 {
     use base64::Engine as _;
     use std::process::Command;
 
-    let profiles = match crate::ssh_profiles::SshProfiles::load(
-        &crate::ssh_profiles::profiles_path(),
-    ) {
-        Ok(profiles) => profiles,
-        Err(error) => {
-            eprintln!("pebrel ssh: failed to load host profiles: {error}");
-            return 1;
-        },
-    };
+    let profiles =
+        match crate::ssh_profiles::SshProfiles::load(&crate::ssh_profiles::profiles_path()) {
+            Ok(profiles) => profiles,
+            Err(error) => {
+                eprintln!("pebrel ssh: failed to load host profiles: {error}");
+                return 1;
+            },
+        };
     let destination = resolve_saved_destination(&mut args, &profiles);
     let ssh = find_ssh();
     let mut cmd = Command::new(&ssh);

@@ -374,9 +374,7 @@ mod dispatch {
         let broken = directory.path().join("broken.png");
         std::fs::write(&broken, b"not an image").unwrap();
 
-        for (path, custom) in
-            [(&image, false), (&image, true), (&broken, false), (&broken, true)]
-        {
+        for (path, custom) in [(&image, false), (&image, true), (&broken, false), (&broken, true)] {
             cx.update(|window, cx| {
                 workspace.update(cx, |workspace, cx| {
                     workspace.update_keybinds(
@@ -1005,9 +1003,8 @@ mod dispatch {
             workspace.update(cx, |workspace, cx| workspace.open_settings(window, cx));
         });
         draw(&mut cx);
-        let settings = workspace.read_with(&cx, |workspace, _| {
-            workspace.settings_surface.as_ref().unwrap().0.clone()
-        });
+        let settings = workspace
+            .read_with(&cx, |workspace, _| workspace.settings_surface.as_ref().unwrap().0.clone());
         for (style, value) in [
             (crate::display::CompletionStyle::Inline, "inline"),
             (crate::display::CompletionStyle::Hybrid, "hybrid"),
@@ -1018,10 +1015,7 @@ mod dispatch {
                 cx.emit(crate::gpui_shell::settings_pane::SettingsPaneEvent::Changed);
             });
             draw(&mut cx);
-            assert_eq!(
-                terminal.read_with(&cx, |view, _| view.completion_test_state().4),
-                style
-            );
+            assert_eq!(terminal.read_with(&cx, |view, _| view.completion_test_state().4), style);
         }
         let tab = cx.debug_bounds("top-tab-0").expect("actual tab control is visible");
         cx.simulate_click(tab.center(), gpui::Modifiers::default());
@@ -1062,7 +1056,10 @@ mod dispatch {
         });
         assert!(receiver.try_iter().all(|message| !matches!(message, Msg::Input(_))));
         cx.update(|window, cx| {
-            assert!(terminal.read(cx).focus_handle.is_focused(window), "Tab must retain terminal focus");
+            assert!(
+                terminal.read(cx).focus_handle.is_focused(window),
+                "Tab must retain terminal focus"
+            );
         });
         press("escape", &mut cx);
         draw(&mut cx);
@@ -1158,10 +1155,7 @@ mod dispatch {
         });
         press(if is_macos() { "cmd-3" } else { "ctrl-3" }, &mut cx);
         press("f2", &mut cx);
-        assert_eq!(
-            workspace.read_with(&cx, |w, _| w.tab_rename.as_ref().map(|r| r.ix)),
-            Some(2)
-        );
+        assert_eq!(workspace.read_with(&cx, |w, _| w.tab_rename.as_ref().map(|r| r.ix)), Some(2));
         cx.update(|window, cx| workspace.update(cx, |w, cx| w.cancel_rename(window, cx)));
         cx.run_until_parked();
 
@@ -1173,10 +1167,7 @@ mod dispatch {
         press("f2", &mut cx);
         assert!(workspace.read_with(&cx, |w, _| w.tab_rename.is_none()));
         press("ctrl-alt-r", &mut cx);
-        assert_eq!(
-            workspace.read_with(&cx, |w, _| w.tab_rename.as_ref().map(|r| r.ix)),
-            Some(2)
-        );
+        assert_eq!(workspace.read_with(&cx, |w, _| w.tab_rename.as_ref().map(|r| r.ix)), Some(2));
         cx.update(|window, cx| workspace.update(cx, |w, cx| w.cancel_rename(window, cx)));
         cx.run_until_parked();
         cx.update(|window, _| {
@@ -1190,8 +1181,7 @@ mod dispatch {
             assert!(
                 !bindings
                     .iter()
-                    .any(|b| b.match_keystrokes(&[Keystroke::parse("f2").unwrap()])
-                        == Some(false))
+                    .any(|b| b.match_keystrokes(&[Keystroke::parse("f2").unwrap()]) == Some(false))
             );
         });
 
@@ -1203,10 +1193,7 @@ mod dispatch {
         keymap::GPUI.reset_action(&mut raw, &Action::RenameTab);
         workspace.update(&mut cx, |w, cx| w.update_keybinds(raw, cx));
         press("f2", &mut cx);
-        assert_eq!(
-            workspace.read_with(&cx, |w, _| w.tab_rename.as_ref().map(|r| r.ix)),
-            Some(2)
-        );
+        assert_eq!(workspace.read_with(&cx, |w, _| w.tab_rename.as_ref().map(|r| r.ix)), Some(2));
         cx.update(|window, cx| workspace.update(cx, |w, cx| w.cancel_rename(window, cx)));
         cx.run_until_parked();
     }

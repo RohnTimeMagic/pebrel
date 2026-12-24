@@ -73,9 +73,7 @@ pub fn validate_ssh_profiles_dir(value: &str) -> Result<Option<PathBuf>, String>
     if value.is_empty() {
         return Ok(None);
     }
-    if value.chars().count() > MAX_SSH_PROFILES_DIR_CHARS
-        || value.chars().any(char::is_control)
-    {
+    if value.chars().count() > MAX_SSH_PROFILES_DIR_CHARS || value.chars().any(char::is_control) {
         return Err("SSH profiles directory is invalid".into());
     }
     let path = PathBuf::from(value);

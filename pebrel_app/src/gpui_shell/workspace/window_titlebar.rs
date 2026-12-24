@@ -192,11 +192,8 @@ impl NebulaWorkspace {
 
         // AppKit owns both the control group and its geometry. Read the live
         // frames so system layout, resize and full-screen transitions agree.
-        let bar = if let Some(layout) = native_layout {
-            bar.pl(px(layout.left_inset))
-        } else {
-            bar
-        };
+        let bar =
+            if let Some(layout) = native_layout { bar.pl(px(layout.left_inset)) } else { bar };
 
         title_bar_frame()
             .debug_selector(|| "workspace-titlebar".to_owned())
@@ -289,13 +286,12 @@ mod tests {
                 assert!(find.right() < commands.left(), "{fullscreen}");
                 assert!(find.top() >= title.top() && find.bottom() <= title.bottom());
                 assert!(commands.top() >= title.top() && commands.bottom() <= title.bottom());
-                let expected_height = if crate::platform::Platform::current()
-                    == crate::platform::Platform::MacOS
-                {
-                    52.0
-                } else {
-                    48.0
-                };
+                let expected_height =
+                    if crate::platform::Platform::current() == crate::platform::Platform::MacOS {
+                        52.0
+                    } else {
+                        48.0
+                    };
                 assert_eq!(title.size.height, px(expected_height));
                 let controls = window.debug_bounds("titlebar-right-controls").unwrap();
                 let last_button = window.debug_bounds("toggle-right-sidebar").unwrap();

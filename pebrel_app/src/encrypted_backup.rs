@@ -455,8 +455,9 @@ fn restore_to_with_ssh(
         .collect::<Result<Vec<_>, _>>()?;
     for (entry, path) in archive.entries.iter().zip(paths) {
         if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|error| format!("create backup destination {}: {error}", parent.display()))?;
+            fs::create_dir_all(parent).map_err(|error| {
+                format!("create backup destination {}: {error}", parent.display())
+            })?;
         }
         crate::atomic_file::write(&path, &entry.bytes)
             .map_err(|error| format!("restore {}: {error}", entry.name))?;

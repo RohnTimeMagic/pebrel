@@ -78,10 +78,9 @@ impl Render for NebulaWorkspace {
         let settings_wallpaper =
             settings_content && crate::gpui_shell::wallpaper::settings_wallpaper_visible(cx);
         let reader_focus = self.reader_focus_active(cx);
-        let session_manager_visible =
-            self.visible_session_manager_width(window, cx) > 0.0;
-        let wallpaper_sidebar = session_manager_visible
-            .then(|| self.effective_sidebar_width(window));
+        let session_manager_visible = self.visible_session_manager_width(window, cx) > 0.0;
+        let wallpaper_sidebar =
+            session_manager_visible.then(|| self.effective_sidebar_width(window));
         let workspace_strip = self
             .window_backdrop
             .wallpaper

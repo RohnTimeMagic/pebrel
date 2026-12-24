@@ -119,9 +119,7 @@ impl NebulaWorkspace {
     }
 
     pub(super) fn pointer_drag_active(&self) -> bool {
-        self.tab_drag.is_some()
-            || self.sidebar_resizing.is_some()
-            || self.details_panel_resizing()
+        self.tab_drag.is_some() || self.sidebar_resizing.is_some() || self.details_panel_resizing()
     }
 
     /// 窗口级裸释放/移动监听（canvas 作为 paint 钩子注册 `Window::on_mouse_event`）：
@@ -315,11 +313,8 @@ impl NebulaWorkspace {
                     .and_then(|_| self.dock_nav_at(x, y))
             })
             .flatten();
-        let (source_slot, slots) = self
-            .tab_drag
-            .as_ref()
-            .map(|drag| (drag.source, len))
-            .expect("checked above");
+        let (source_slot, slots) =
+            self.tab_drag.as_ref().map(|drag| (drag.source, len)).expect("checked above");
         let drag = self.tab_drag.as_mut().expect("checked above");
         let dx = x - drag.press_x;
         let dy = y - drag.press_y;

@@ -61,13 +61,12 @@ impl Display {
 
     pub fn edit_ssh_host(&mut self, index: usize) {
         let Some(destination) = self.nebula_ssh_hosts.get(index).cloned() else { return };
-        let profile =
-            crate::ssh_profiles::SshProfiles::load(&crate::ssh_profiles::profiles_path())
-                .unwrap_or_else(|err| {
-                    warn!("加载 SSH Profile 失败，编辑器使用自动认证: {err}");
-                    crate::ssh_profiles::SshProfiles::default()
-                })
-                .for_destination(&destination);
+        let profile = crate::ssh_profiles::SshProfiles::load(&crate::ssh_profiles::profiles_path())
+            .unwrap_or_else(|err| {
+                warn!("加载 SSH Profile 失败，编辑器使用自动认证: {err}");
+                crate::ssh_profiles::SshProfiles::default()
+            })
+            .for_destination(&destination);
         // 存盘的地址串里端口是内嵌的；编辑器分两个框显示，所以这里拆开。
         let (address, port) = ssh_ui::split_destination_port(&destination);
         self.nebula_ssh_editor = Some(SshHostEditor {

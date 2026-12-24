@@ -750,7 +750,8 @@ impl SettingsPane {
                 return;
             },
         };
-        organization.folder_id = self.ssh_editor.as_ref().and_then(|editor| editor.folder_id.clone());
+        organization.folder_id =
+            self.ssh_editor.as_ref().and_then(|editor| editor.folder_id.clone());
         self.touch_ssh_editor(cx);
         let Some(mut editor) = self.ssh_editor.take() else { return };
         let original = editor.original_destination.clone();

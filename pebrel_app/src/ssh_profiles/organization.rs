@@ -101,8 +101,7 @@ impl SshProfiles {
             value.folder_id = Some(self.ensure_folder_path(&value.group)?);
         }
         if let Some(folder_id) = value.folder_id.as_deref() {
-            value.group =
-                self.folder_slash_path(folder_id).ok_or("SSH folder does not exist")?;
+            value.group = self.folder_slash_path(folder_id).ok_or("SSH folder does not exist")?;
         } else {
             value.group.clear();
         }
@@ -162,7 +161,8 @@ impl SshProfiles {
 
     fn host_search_text(&self, destination: &str, label: Option<&str>) -> String {
         let organization = self.organization(destination);
-        let folder = self.host_folder_slash_path(destination).unwrap_or_else(|| organization.group.clone());
+        let folder =
+            self.host_folder_slash_path(destination).unwrap_or_else(|| organization.group.clone());
         format!(
             "{} {} {} {} {}",
             self.connection_destination(destination),

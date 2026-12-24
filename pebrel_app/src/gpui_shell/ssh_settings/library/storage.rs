@@ -59,9 +59,9 @@ impl SettingsPane {
                     .small()
                     .h(px(32.0))
                     .disabled(busy)
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.choose_ssh_profiles_dir(window, cx)
-                    })),
+                    .on_click(
+                        cx.listener(|this, _, window, cx| this.choose_ssh_profiles_dir(window, cx)),
+                    ),
             )
             .child(
                 Button::new("ssh-storage-reset")
@@ -78,11 +78,7 @@ impl SettingsPane {
             .into_any_element()
     }
 
-    pub(super) fn choose_ssh_profiles_dir(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn choose_ssh_profiles_dir(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.ssh_library.busy {
             return;
         }
@@ -93,22 +89,20 @@ impl SettingsPane {
             multiple: false,
             prompt: Some(language.text(Message::HostsStoragePrompt).into()),
         });
-        cx.spawn_in(window, async move |this, cx| {
-            match picked.await {
-                Ok(Ok(Some(paths))) => {
-                    let Some(path) = paths.into_iter().next() else { return };
-                    let _ = this.update_in(cx, |this, window, cx| {
-                        this.review_ssh_profiles_dir(path, window, cx)
-                    });
-                },
-                Ok(Err(error)) => {
-                    let _ = this.update(cx, |this, cx| {
-                        this.ssh_status = Some(SshStatus::Error(error.to_string()));
-                        cx.notify();
-                    });
-                },
-                _ => {},
-            }
+        cx.spawn_in(window, async move |this, cx| match picked.await {
+            Ok(Ok(Some(paths))) => {
+                let Some(path) = paths.into_iter().next() else { return };
+                let _ = this.update_in(cx, |this, window, cx| {
+                    this.review_ssh_profiles_dir(path, window, cx)
+                });
+            },
+            Ok(Err(error)) => {
+                let _ = this.update(cx, |this, cx| {
+                    this.ssh_status = Some(SshStatus::Error(error.to_string()));
+                    cx.notify();
+                });
+            },
+            _ => {},
         })
         .detach();
     }
@@ -202,13 +196,12 @@ impl SettingsPane {
                 self.ssh_library.reset_scroll();
                 let current = crate::ssh_profiles::storage::current_profiles_dir();
                 self.ssh_library.profiles_dir = current.clone();
-                self.ssh_status = Some(
-                    if current == crate::ssh_profiles::storage::default_profiles_dir() {
+                self.ssh_status =
+                    Some(if current == crate::ssh_profiles::storage::default_profiles_dir() {
                         SshStatus::StorageReset
                     } else {
                         SshStatus::StorageUpdated(current.display().to_string())
-                    },
-                );
+                    });
                 cx.emit(SettingsPaneEvent::Changed);
                 cx.notify();
                 true
