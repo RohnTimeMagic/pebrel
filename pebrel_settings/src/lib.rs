@@ -707,8 +707,8 @@ mod completion_mode_tests {
 /// 通用停靠系统。
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
 pub enum TabsPositionName {
-    #[default]
     Sidebar,
+    #[default]
     Top,
 }
 
@@ -1611,7 +1611,7 @@ mod tests {
         assert_eq!(settings.accept, AcceptKeyName::Both);
         assert_eq!(settings.completion_style, CompletionStyleName::Inline);
         assert!(settings.cjk_bold_regular);
-        assert_eq!(settings.tabs_position, TabsPositionName::Sidebar);
+        assert_eq!(settings.tabs_position, TabsPositionName::Top);
         assert_eq!(settings.tab_reveal, TabRevealName::Slide);
         assert_eq!(settings.density, DensityName::Standard);
         assert_eq!(settings.new_tab_position, NewTabPositionName::AfterCurrent);
@@ -1714,12 +1714,17 @@ mod tests {
     }
 
     #[test]
-    fn tabs_position_parses_supported_values_and_defaults_to_sidebar() {
+    fn tabs_position_parses_supported_values_and_defaults_to_top() {
         assert_eq!(TabsPositionName::from_settings("sidebar"), Some(TabsPositionName::Sidebar));
         assert_eq!(TabsPositionName::from_settings("TOP"), Some(TabsPositionName::Top));
         assert_eq!(TabsPositionName::from_settings("bottom"), None);
         assert_eq!(
             RuntimeSettings::from_raw(&RawSettings::from_text("tabs_position=bottom\n"))
+                .tabs_position,
+            TabsPositionName::Top
+        );
+        assert_eq!(
+            RuntimeSettings::from_raw(&RawSettings::from_text("tabs_position=sidebar\n"))
                 .tabs_position,
             TabsPositionName::Sidebar
         );
