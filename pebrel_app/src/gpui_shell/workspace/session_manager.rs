@@ -318,24 +318,30 @@ impl NebulaWorkspace {
 
     pub(super) fn render_session_manager_toggle(
         &self,
+        window: &Window,
         disabled: bool,
         cx: &mut Context<Self>,
     ) -> Button {
         let language = crate::gpui_shell::config::ui_language(cx);
         let label = language.text(Message::ChromeToggleSidebar);
-        let open = !self.sidebar_collapsed;
+        let open = self.sidebar_visible(window, cx);
         toolbar_button("toggle-session-manager", IconName::Folder, disabled)
             .debug_selector(|| "toggle-session-manager".into())
             .toggled(open)
             .when(open, |button| crate::gpui_shell::theme::selected_glass(button, cx))
             .aria_label(label)
             .tooltip(label)
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.toggle_sidebar(cx);
+            .on_click(cx.listener(|this, _, window, cx| {
+                if this.reader_focus_active(cx) {
+                    this.clear_reader_focus(cx);
+                } else {
+                    this.toggle_sidebar(cx);
+                }
+                let _ = window;
             }))
     }
 
-    fn sidebar_fold_widths(&self, window: &Window, cx: &App) -> Option<(f32, f32)> {
+    pub(super) fn sidebar_fold_widths(&self, window: &Window, cx: &App) -> Option<(f32, f32)> {
         if cx.reduce_motion() || tab_reveal_instant(cx) || !self.sidebar_fold_armed {
             return None;
         }
@@ -344,7 +350,7 @@ impl NebulaWorkspace {
         Some(if self.sidebar_collapsed { (width, 0.0) } else { (0.0, width) })
     }
 
-    fn animate_sidebar_width(
+    pub(super) fn animate_sidebar_width(
         &self,
         element: gpui::Div,
         id: &'static str,

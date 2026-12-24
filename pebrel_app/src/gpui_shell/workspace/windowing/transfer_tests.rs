@@ -408,15 +408,13 @@ fn alt_drag_survives_nc_move_and_tears_out_via_real_events(cx: &mut TestAppConte
     visual.update(|window, cx| {
         window.draw(cx).clear(cx);
     });
-    let row = visual.debug_bounds("sidebar-tab-1").expect("sidebar tab row must render");
+    let row = visual.debug_bounds("top-tab-1").expect("top tab row must render");
     let start = row.center();
-    let at = |dy: f32| gpui::Point::new(start.x, start.y + gpui::px(dy));
+    let at = |dx: f32| gpui::Point::new(start.x + gpui::px(dx), start.y);
     let alt = gpui::Modifiers { alt: true, ..Default::default() };
     let plain = gpui::Modifiers::default();
     visual.simulate_mouse_down(start, gpui::MouseButton::Left, alt);
-    // 越过 GPUI 原生拖拽阈值（2px）。
-    visual.simulate_mouse_move(at(3.0), Some(gpui::MouseButton::Left), alt);
-    // 越过我们 4px 激活阈值并锁存 Alt 撕出意图。
+    // 直接越过 GPUI 原生拖拽阈值（2px）与我们的 4px 激活阈值并锁存 Alt 撕出意图。
     visual.simulate_mouse_move(at(10.0), Some(gpui::MouseButton::Left), alt);
     visual.update(|window, cx| {
         window.draw(cx).clear(cx);
@@ -461,7 +459,7 @@ fn release_outside_source_window_tears_out_without_alt(cx: &mut TestAppContext) 
     visual.update(|window, cx| {
         window.draw(cx).clear(cx);
     });
-    let row = visual.debug_bounds("sidebar-tab-1").expect("sidebar tab row must render");
+    let row = visual.debug_bounds("top-tab-1").expect("top tab row must render");
     let start = row.center();
     let plain = gpui::Modifiers::default();
     visual.simulate_mouse_down(start, gpui::MouseButton::Left, plain);
@@ -470,10 +468,10 @@ fn release_outside_source_window_tears_out_without_alt(cx: &mut TestAppContext) 
         window.draw(cx).clear(cx);
     });
     // 一直拖到窗口外（远超出任何测试窗口尺寸）：门控监听器全部失效。
-    let outside = gpui::Point::new(start.x + gpui::px(40000.0), start.y + gpui::px(80.0));
+    let outside = gpui::Point::new(start.x + gpui::px(40000.0), start.y);
     visual.simulate_mouse_move(outside, Some(gpui::MouseButton::Left), plain);
     visual.simulate_mouse_move(
-        gpui::Point::new(outside.x, start.y + gpui::px(120.0)),
+        gpui::Point::new(outside.x + gpui::px(40.0), start.y),
         Some(gpui::MouseButton::Left),
         plain,
     );

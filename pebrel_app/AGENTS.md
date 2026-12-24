@@ -5,6 +5,7 @@
 - GLSL/WGSL 源码转换、Luau shader 参数与帧 ABI 边界见 [`shader_source`](../architecture/notes/pebrel_app/gpui_shell/shader_source/)。
 - `src/gpui_shell` 负责 GPUI 呈现、命令和订阅。交互改动必须覆盖默认、hover、pressed、键盘焦点、disabled/loading 以及成功/失败中实际需要的状态。
 - 首帧窗口尺寸、非阻塞 logo 准备与原生呈现顺序的因果记录见 [`workspace`](../architecture/notes/pebrel_app/gpui_shell/workspace/)。
+- 标签只保留顶部、左侧栏归可折叠会话管理器及 `tabs_position` 兼容处理的依据见 [`top-only tabs`](../architecture/notes/pebrel_app/gpui_shell/workspace/2026-12-24-top-only-tabs-and-session-manager-rail.md)。
 - Windows 指定目录启动时的窗口尺寸恢复见 [`startup geometry`](../architecture/notes/pebrel_app/gpui_shell/workspace/windowing/2026-11-11-directory-launch-window-size.md)。
 - 本地启动失败的诊断保留与显式 Shell 选择见 [`terminal/view`](../architecture/notes/pebrel_app/gpui_shell/terminal/view/2026-10-24-failed-local-session-retention.md)。
 - CLI `--hold` 的窗格生命周期与管理员交接见 [`hold lifetime`](../architecture/notes/pebrel_app/gpui_shell/workspace/windowing/2026-11-25-cli-hold-lifetime.md)。

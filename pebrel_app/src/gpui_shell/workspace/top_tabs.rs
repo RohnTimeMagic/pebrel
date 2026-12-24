@@ -181,7 +181,12 @@ impl NebulaWorkspace {
         };
         let language = crate::gpui_shell::config::ui_language(cx);
         let manager_w = self.visible_session_manager_width(window, cx);
-        let session_manager_button = self.render_session_manager_toggle(settings_active, cx);
+        // The rail width is reserved in the title bar so the tab strip lines up
+        // with the rail's edge. Keep the reservation static: animating it while
+        // the tab widths already use the target width would make the tabs jump
+        // against their own layout every frame.
+        let rail_reserve = div().w(px(manager_w)).into_any_element();
+        let session_manager_button = self.render_session_manager_toggle(window, settings_active, cx);
         let port_forward_button = self.render_port_forward_button(cx);
         let theme = cx.theme();
         let muted = theme.muted_foreground;
@@ -293,6 +298,12 @@ impl NebulaWorkspace {
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
                         this.activate_top_tab(ix, window, cx);
+                    }))
+                    // 标签行是 BlockMouseExceptScroll：外层视口的 on_mouse_move
+                    // 在标签上收不到 hover。待命拖拽的指针跟踪必须挂在行本身，
+                    // 否则顶部标签只能按下、永远越不过激活阈值。
+                    .on_mouse_move(cx.listener(|this, event, window, cx| {
+                        this.update_tab_drag(event, window, cx);
                     }))
                     .on_mouse_down(
                         MouseButton::Left,
@@ -488,6 +499,7 @@ impl NebulaWorkspace {
             .size_full()
             .min_w_0()
             .items_center()
+            .child(rail_reserve)
             .child(
                 // TabView 贴住标题栏底边；只让 tab 与其相邻操作按钮下沉，
                 // 标题栏两侧的独立工具仍保持垂直居中。

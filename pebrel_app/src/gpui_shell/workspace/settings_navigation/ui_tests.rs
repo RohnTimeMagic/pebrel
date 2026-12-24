@@ -109,10 +109,29 @@ fn settings_sidebar_is_flush_with_the_titlebar_and_gear_closes_the_page(cx: &mut
             assert_eq!(divider.right(), content.left());
         }
     }
-    let gear = tab_bounds("open-settings", &mut cx);
-    cx.simulate_click(gpui::point(gear.right() - px(2.0), gear.center().y), Modifiers::default());
+    // 顶部标签模式没有侧栏模式的齿轮按钮：关闭入口是设置标签的关闭操作。
+    let settings_tab = tab_bounds("top-tab-1", &mut cx);
+    cx.simulate_mouse_down(
+        settings_tab.center(),
+        gpui::MouseButton::Middle,
+        Modifiers::default(),
+    );
+    cx.simulate_mouse_up(
+        settings_tab.center(),
+        gpui::MouseButton::Middle,
+        Modifiers::default(),
+    );
+    cx.run_until_parked();
     assert!(!workspace.read_with(&cx, |workspace, _| workspace.settings_open));
-    click_tab("open-settings", &mut cx);
+    // 关闭设置标签后，用快捷键重新打开设置页。
+    cx.simulate_keystrokes(if crate::platform::Platform::current()
+        == crate::platform::Platform::MacOS
+    {
+        "cmd-,"
+    } else {
+        "ctrl-,"
+    });
+    cx.run_until_parked();
     assert!(workspace.read_with(&cx, |workspace, _| workspace.settings_open));
 }
 
@@ -256,6 +275,13 @@ fn density_changes_real_tab_bounds_and_sidebar_drag_pitch(cx: &mut TestAppContex
     use pebrel_settings::DensityName;
 
     let (_directory, workspace, mut cx) = open_workspace(8, cx);
+    // open_workspace 停在设置页并把标签条滚到设置标签；先滚回起点再点第一个标签。
+    workspace.update(&mut cx, |workspace, cx| {
+        workspace
+            .top_tabs_scroll
+            .set_offset(gpui::point(px(0.0), px(0.0)));
+        cx.notify();
+    });
     click_tab("top-tab-0", &mut cx);
     for (density, height, gap, title_height) in [
         (DensityName::Standard, 34.0, 8.0, 48.0),
@@ -290,11 +316,21 @@ fn density_changes_real_tab_bounds_and_sidebar_drag_pitch(cx: &mut TestAppContex
 
         // Padding belongs to the tab's actual click target in either density.
         let point = gpui::point(second.left() + px(8.0), second.bottom() - px(2.0));
-        cx.simulate_click(point, Modifiers::default());
-        workspace.read_with(&cx, |workspace, _| assert_eq!(workspace.active, 1));
+        cx.simulate_mouse_down(point, gpui::MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_up(point, gpui::MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        workspace.read_with(&cx, |workspace, _| {
+            assert_eq!(workspace.active, 1, "density {density:?}, point {point:?}, second {second:?}");
+        });
         cx.simulate_mouse_down(point, gpui::MouseButton::Left, Modifiers::default());
         workspace.read_with(&cx, |workspace, _| {
-            assert_eq!(workspace.tab_drag.as_ref().unwrap().pitch, height + gap);
+            let drag = workspace.tab_drag.as_ref().unwrap();
+            let pitch = f32::from(second.left() - first.left());
+            assert_eq!(drag.pitch, pitch, "density {density:?}");
+            assert!(
+                pitch >= height,
+                "horizontal tab pitch must keep the row height as its floor"
+            );
         });
         cx.simulate_mouse_up(point, gpui::MouseButton::Left, Modifiers::default());
     }

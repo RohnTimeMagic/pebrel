@@ -142,6 +142,7 @@ impl NebulaWorkspace {
                     return;
                 }
                 let moves = entity.clone();
+                let pending_view = entity.clone();
                 window.on_mouse_event(move |event: &gpui::MouseMoveEvent, phase, window, cx| {
                     if phase != gpui::DispatchPhase::Capture {
                         return;
@@ -151,7 +152,14 @@ impl NebulaWorkspace {
                         || event.position.y < gpui::px(0.0)
                         || event.position.x > viewport.width
                         || event.position.y > viewport.height;
-                    if !outside {
+                    // Pending tab drags must also follow pointer moves inside the
+                    // window: GPUI's native drag listener activates after 2px on
+                    // top tabs and stops propagation, so the tab row never sees
+                    // the move that would cross our own 4px activation threshold.
+                    let pending_tab_drag = pending_view
+                        .upgrade()
+                        .is_some_and(|view| view.read_with(cx, |this, _| this.tab_drag.is_some()));
+                    if !outside && !pending_tab_drag {
                         return;
                     }
                     let Some(workspace) = moves.upgrade() else { return };

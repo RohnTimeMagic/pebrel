@@ -177,3 +177,11 @@ Reconsider the backup path policy if `ssh_profiles_dir` should be portable
 across machines, which would require an explicit restore target decision.
 Revisit the panel's in-memory width and refresh hooks if session manager width
 or drag reordering should persist across windows.
+
+## Superseded decision
+
+The sidebar tab grouping and "keep the independent session manager while keeping
+the sidebar tab list" framing in this note was superseded on 2026-12-24 by
+[Top-only tab bar and collapsing session manager rail](../gpui_shell/workspace/2026-12-24-top-only-tabs-and-session-manager-rail.md):
+the vertical tab list and sidebar grouping were removed; the session manager is
+the left rail and is collapsible.

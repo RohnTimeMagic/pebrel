@@ -161,7 +161,6 @@ impl NebulaWorkspace {
         let title_bar_height = effective_title_bar_height(self.density, native_layout);
         let align_with_native_controls =
             native_layout.is_some_and(|layout| layout.native_controls_visible);
-        let manager_w = self.visible_session_manager_width(window, cx);
         let bar = TitleBar::new()
             .on_close_window(cx.listener(|workspace, _, window, cx| {
                 // Linux 的客户端标题栏默认直接销毁窗口；必须复用系统关窗的会话与文档守卫。
@@ -183,9 +182,7 @@ impl NebulaWorkspace {
                 bar.bg(fill).border_b_0()
             })
             .when(settings_active, |bar| bar.bg(gpui::transparent_black()).border_b_0())
-            .when(native_layout.is_none(), |bar| {
-                bar.pl(px(top_tabs::TOP_TAB_LEFT_INSET + manager_w))
-            })
+            .when(native_layout.is_none(), |bar| bar.pl(px(top_tabs::TOP_TAB_LEFT_INSET)))
             .child(self.render_top_title_bar(
                 settings_active,
                 align_with_native_controls,
@@ -196,7 +193,7 @@ impl NebulaWorkspace {
         // AppKit owns both the control group and its geometry. Read the live
         // frames so system layout, resize and full-screen transitions agree.
         let bar = if let Some(layout) = native_layout {
-            bar.pl(px(layout.left_inset + manager_w))
+            bar.pl(px(layout.left_inset))
         } else {
             bar
         };

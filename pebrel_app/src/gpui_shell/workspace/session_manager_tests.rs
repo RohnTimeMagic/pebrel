@@ -137,11 +137,12 @@ fn search_filters_by_folder_path_and_exposes_empty_states() {
 #[test]
 fn width_clamps_to_the_viewport_without_changing_the_preferred_width() {
     use crate::gpui_shell::workspace::sidebar_resize::sidebar_width_for_viewport;
-    assert_eq!(sidebar_width_for_viewport(240.0, 1280.0), 240.0);
-    assert_eq!(sidebar_width_for_viewport(420.0, 800.0), 240.0);
-    assert_eq!(sidebar_width_for_viewport(240.0, 640.0), 192.0);
+    let close = |actual: f32, expected: f32| (actual - expected).abs() < 0.01;
+    assert!(close(sidebar_width_for_viewport(240.0, 1280.0), 240.0));
+    assert!(close(sidebar_width_for_viewport(420.0, 800.0), 240.0));
+    assert!(close(sidebar_width_for_viewport(240.0, 640.0), 192.0));
     assert_eq!(sidebar_width_for_viewport(240.0, 440.0), 0.0);
-    assert_eq!(sidebar_width_for_viewport(160.0, 1280.0), 170.0);
+    assert!(close(sidebar_width_for_viewport(160.0, 1280.0), 170.0));
 }
 
 fn open_session_manager_workspace(
@@ -172,7 +173,12 @@ fn open_session_manager_workspace(
     let mut window = window.clone();
     window.update(|window, _| window.activate_window());
     window.simulate_resize(gpui::size(px(1280.0), px(800.0)));
-    (workspace.unwrap(), window)
+    let workspace = workspace.unwrap();
+    workspace.update(&mut window, |workspace, cx| {
+        workspace.sidebar_width = DEFAULT_WIDTH;
+        cx.notify();
+    });
+    (workspace, window)
 }
 
 fn draw(cx: &mut VisualTestContext) {

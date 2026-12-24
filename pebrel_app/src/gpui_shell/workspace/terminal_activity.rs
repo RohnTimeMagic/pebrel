@@ -324,6 +324,14 @@ mod tests {
         window.executor().advance_clock(Duration::from_secs(1));
         window.run_until_parked();
         draw(&mut window);
+        // Drain one-shot mount callbacks (popover anchor capture, scrollbars) so
+        // later frame-demand checks only observe the workspace spinner callback.
+        for _ in 0..8 {
+            window.update(|window, cx| {
+                window.simulate_next_frame(cx);
+            });
+            draw(&mut window);
+        }
         for terminal in terminals.iter().take(pane_counts[0]) {
             assert!(painted(terminal, &mut window).text.contains("cache-output"));
         }
@@ -460,7 +468,6 @@ mod tests {
     #[gpui::test]
     fn split_layout_control_updates_the_focused_shell_icon(cx: &mut TestAppContext) {
         use crate::gpui_shell::workspace::tab_presentation::TabIcon;
-        use pebrel_settings::TabsPositionName::{Sidebar, Top};
 
         let (workspace, terminals, _receivers, mut window) = open_painted_workspace(&[2], cx);
         let [bash, powershell] =
@@ -625,10 +632,8 @@ mod tests {
         }
         draw(&mut window);
         assert_spinner_stopped(&workspace, &mut window);
-        draw(&mut window);
-        // GPUI's top-menu Popover requests one frame after first capturing its
-        // trigger bounds. Isolate that mount callback with every tab idle.
-        assert_eq!(spinner_tick(&mut window), 1, "popover captures its initial bounds once");
+        // The fixture already drained one-shot mount callbacks, so a settled idle
+        // top strip must leave no frame demand.
         assert_eq!(spinner_tick(&mut window), 0, "settled idle top tabs request no frames");
         for terminal in &terminals {
             terminal.update(&mut window, |view, cx| {

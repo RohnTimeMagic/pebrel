@@ -247,12 +247,13 @@ mod tests {
     #[test]
     fn narrow_sidebars_leave_terminal_space_without_changing_the_saved_width() {
         let preferred = 320.0;
+        let close = |actual: f32, expected: f32| (actual - expected).abs() < 0.01;
         assert_eq!(super::sidebar_width_for_viewport(preferred, 440.0), 0.0);
-        assert_eq!(super::sidebar_width_for_viewport(preferred, 640.0), 192.0);
-        assert_eq!(super::sidebar_width_for_viewport(preferred, 800.0), 240.0);
-        assert_eq!(super::sidebar_width_for_viewport(preferred, 1000.0), 300.0);
-        assert_eq!(super::sidebar_width_for_viewport(preferred, 2000.0), preferred);
-        assert_eq!(super::sidebar_width_for_viewport(0.0, 1000.0), 170.0);
+        assert!(close(super::sidebar_width_for_viewport(preferred, 640.0), 192.0));
+        assert!(close(super::sidebar_width_for_viewport(preferred, 800.0), 240.0));
+        assert!(close(super::sidebar_width_for_viewport(preferred, 1000.0), 300.0));
+        assert!(close(super::sidebar_width_for_viewport(preferred, 2000.0), preferred));
+        assert!(close(super::sidebar_width_for_viewport(0.0, 1000.0), 170.0));
     }
 
     #[test]

@@ -53,3 +53,7 @@ None.
 
 Grouping preferences are saved or projects gain an identity independent of
 the working directory.
+
+## Superseded by
+
+[Top-only tab bar and collapsing session manager rail](2026-12-24-top-only-tabs-and-session-manager-rail.md).

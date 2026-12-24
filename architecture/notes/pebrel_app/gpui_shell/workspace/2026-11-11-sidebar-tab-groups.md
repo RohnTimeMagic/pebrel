@@ -53,3 +53,9 @@ None.
 
 Tabs gain a project identity independent of the current terminal directory or
 grouping is saved across sessions.
+
+## Superseded by
+
+[Top-only tab bar and collapsing session manager rail](2026-12-24-top-only-tabs-and-session-manager-rail.md).
+Sidebar tab grouping was removed with the vertical tab list; this note is kept
+as history.

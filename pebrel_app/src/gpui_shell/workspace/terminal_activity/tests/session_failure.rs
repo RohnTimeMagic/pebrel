@@ -104,7 +104,7 @@ fn close_from_open_tab_menu_after_exit(exited: usize, cx: &mut TestAppContext) {
         terminal.update(&mut window, |view, _| view.running_program = None);
     }
     draw_controls(&mut window);
-    let row = window.debug_bounds("sidebar-tab-1").unwrap().center();
+    let row = window.debug_bounds("top-tab-1").unwrap().center();
     window.simulate_mouse_down(row, MouseButton::Right, Modifiers::default());
     window.simulate_mouse_up(row, MouseButton::Right, Modifiers::default());
     draw_controls(&mut window);
