@@ -182,10 +182,13 @@ impl NebulaWorkspace {
         let language = crate::gpui_shell::config::ui_language(cx);
         let manager_w = self.visible_session_manager_width(window, cx);
         // The rail width is reserved in the title bar so the tab strip lines up
-        // with the rail's edge. Keep the reservation static: animating it while
-        // the tab widths already use the target width would make the tabs jump
-        // against their own layout every frame.
-        let rail_reserve = div().w(px(manager_w)).into_any_element();
+        // with the rail's edge. When the session manager is visible, its title
+        // lives in that reservation, on the same row and height band as the tabs.
+        let rail_reserve = if manager_w > 0.0 {
+            self.render_session_manager_title_bar(row_height, manager_w, cx)
+        } else {
+            div().w(px(manager_w)).into_any_element()
+        };
         let session_manager_button =
             self.render_session_manager_toggle(window, settings_active, cx);
         let port_forward_button = self.render_port_forward_button(cx);
@@ -501,6 +504,10 @@ impl NebulaWorkspace {
             .min_w_0()
             .items_center()
             .child(rail_reserve)
+            // The rail reservation starts at the window edge so the session
+            // manager title lines up with its panel; the tab strip keeps the
+            // shared content inset after it.
+            .child(div().w(px(TOP_TAB_LEFT_INSET)).h_full().flex_shrink_0())
             .child(
                 // TabView 贴住标题栏底边；只让 tab 与其相邻操作按钮下沉，
                 // 标题栏两侧的独立工具仍保持垂直居中。

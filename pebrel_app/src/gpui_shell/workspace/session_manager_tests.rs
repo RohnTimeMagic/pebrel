@@ -333,3 +333,23 @@ fn session_manager_selects_connects_filters_collapses_and_resizes(cx: &mut TestA
     draw(&mut window);
     assert!(window.debug_bounds("session-manager-panel").is_some());
 }
+
+#[gpui::test]
+fn session_manager_title_shares_the_tab_row_in_the_title_bar(cx: &mut TestAppContext) {
+    let (_workspace, mut window) = open_session_manager_workspace(cx);
+    draw(&mut window);
+    // The session manager title lives in the title bar's left rail reservation,
+    // not inside the panel: same left/width as the rail slot and on the title
+    // bar row.
+    let title = window.debug_bounds("session-manager-header").expect("session manager title");
+    let row = window.debug_bounds("session-manager-title-row").expect("session manager title row");
+    let slot = window.debug_bounds("session-manager-slot").expect("session manager slot");
+    let titlebar = window.debug_bounds("workspace-titlebar").expect("title bar");
+    assert_eq!(title.left(), slot.left());
+    assert_eq!(title.size.width, slot.size.width);
+    assert_eq!(row.bottom(), titlebar.bottom(), "title row sits on the title bar");
+    assert!(
+        title.top() >= titlebar.top() && title.bottom() <= titlebar.bottom(),
+        "session manager title must stay within the title bar"
+    );
+}

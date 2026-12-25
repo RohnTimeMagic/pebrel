@@ -182,7 +182,11 @@ impl NebulaWorkspace {
                 bar.bg(fill).border_b_0()
             })
             .when(settings_active, |bar| bar.bg(gpui::transparent_black()).border_b_0())
-            .when(native_layout.is_none(), |bar| bar.pl(px(top_tabs::TOP_TAB_LEFT_INSET)))
+            // The rail reservation starts at the window edge so the session
+            // manager title lines up with its panel. The component's default
+            // 12px left padding is cleared; the tab strip's own inset is
+            // rendered after the reservation inside `render_top_title_bar`.
+            .when(native_layout.is_none(), |bar| bar.pl(px(0.0)))
             .child(self.render_top_title_bar(
                 settings_active,
                 align_with_native_controls,

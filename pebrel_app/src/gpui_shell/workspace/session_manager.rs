@@ -13,7 +13,6 @@ use gpui_component::scroll::Scrollbar;
 
 pub(super) const DEFAULT_WIDTH: f32 = pebrel_settings::DEFAULT_SIDEBAR_WIDTH;
 const MIN_VISIBLE_VIEWPORT: f32 = 640.0;
-const HEADER_HEIGHT: f32 = 40.0;
 const SEARCH_HEIGHT: f32 = 32.0;
 const ROW_HEIGHT: f32 = 32.0;
 const EMPTY_HEIGHT: f32 = 96.0;
@@ -364,7 +363,6 @@ impl NebulaWorkspace {
     }
 
     fn render_session_manager(&self, window: &Window, cx: &mut Context<Self>) -> gpui::AnyElement {
-        let header = self.render_session_manager_header(cx);
         let search = self.render_session_manager_search(window, cx);
         let body = self.render_session_manager_body(cx);
         v_flex()
@@ -377,59 +375,74 @@ impl NebulaWorkspace {
             .size_full()
             .relative()
             .bg(crate::gpui_shell::theme::tab_bar_background(cx))
-            .child(header)
             .child(search)
             .child(body)
             .into_any_element()
     }
 
-    fn render_session_manager_header(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
+    /// 「会话管理器」标题与顶部标签栏同一行、同一高度带：放在标题栏的左轨
+    /// 预留区，而不是左侧面板内部。标题栏子元素必须包在 `title_bar_panel_controls`
+    /// 里，否则点击会冒泡成窗口拖动起手。
+    pub(super) fn render_session_manager_title_bar(
+        &self,
+        row_height: gpui::Length,
+        width: f32,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
         let language = crate::gpui_shell::config::ui_language(cx);
         let title = language.text(Message::HostsSessionManager);
         let close_label = language.text(Message::CommonClose);
         let refresh_label = language.text(Message::HostsReload);
         h_flex()
             .debug_selector(|| "session-manager-header".into())
-            .h(px(HEADER_HEIGHT))
-            .w_full()
+            .h_full()
+            .w(px(width))
             .flex_shrink_0()
-            .pl(px(12.0))
-            .pr(px(6.0))
-            .items_center()
-            .gap(px(4.0))
+            .items_end()
             .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(13.0))
-                    .line_height(px(18.0))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .child(title),
-            )
-            .child(
-                Button::new("session-manager-refresh")
-                    .debug_selector(|| "session-manager-refresh".into())
-                    .icon(
-                        Icon::new(Icon::empty())
-                            .path(crate::gpui_shell::assets::nav::REFRESH)
-                            .size(px(14.0)),
+                title_bar_panel_controls()
+                    .debug_selector(|| "session-manager-title-row".into())
+                    .w_full()
+                    .h(row_height)
+                    .pl(px(12.0))
+                    .pr(px(6.0))
+                    .gap(px(4.0))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(13.0))
+                            .line_height(px(18.0))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .child(title),
                     )
-                    .ghost()
-                    .small()
-                    .size(px(28.0))
-                    .tooltip(refresh_label)
-                    .on_click(cx.listener(|this, _, _, cx| this.refresh_session_manager(cx))),
-            )
-            .child(
-                Button::new("session-manager-close")
-                    .debug_selector(|| "session-manager-close".into())
-                    .icon(IconName::Close)
-                    .ghost()
-                    .small()
-                    .size(px(28.0))
-                    .tooltip(close_label)
-                    .on_click(cx.listener(|this, _, _, cx| this.close_session_manager(cx))),
+                    .child(
+                        Button::new("session-manager-refresh")
+                            .debug_selector(|| "session-manager-refresh".into())
+                            .icon(
+                                Icon::new(Icon::empty())
+                                    .path(crate::gpui_shell::assets::nav::REFRESH)
+                                    .size(px(14.0)),
+                            )
+                            .ghost()
+                            .small()
+                            .size(px(28.0))
+                            .tooltip(refresh_label)
+                            .on_click(
+                                cx.listener(|this, _, _, cx| this.refresh_session_manager(cx)),
+                            ),
+                    )
+                    .child(
+                        Button::new("session-manager-close")
+                            .debug_selector(|| "session-manager-close".into())
+                            .icon(IconName::Close)
+                            .ghost()
+                            .small()
+                            .size(px(28.0))
+                            .tooltip(close_label)
+                            .on_click(cx.listener(|this, _, _, cx| this.close_session_manager(cx))),
+                    ),
             )
             .into_any_element()
     }
@@ -446,6 +459,7 @@ impl NebulaWorkspace {
             .w_full()
             .flex_shrink_0()
             .px(px(8.0))
+            .pt(px(8.0))
             .pb(px(8.0));
         if focused {
             return wrapper
