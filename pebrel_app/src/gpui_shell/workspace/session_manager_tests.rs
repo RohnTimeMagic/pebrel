@@ -323,15 +323,45 @@ fn session_manager_selects_connects_filters_collapses_and_resizes(cx: &mut TestA
     draw(&mut window);
     assert!(workspace.read_with(&window, |workspace, _| workspace.sidebar_resizing.is_none()));
 
-    let close = window.debug_bounds("session-manager-close").unwrap();
-    window.simulate_click(close.center(), Modifiers::default());
+    let collapse = window.debug_bounds("toggle-session-manager").expect("title row toggle");
+    window.simulate_click(collapse.center(), Modifiers::default());
     draw(&mut window);
     assert!(window.debug_bounds("session-manager-panel").is_none());
     assert!(workspace.read_with(&window, |workspace, _| workspace.sidebar_collapsed));
-    let toggle = window.debug_bounds("toggle-session-manager").expect("toolbar entry point");
-    window.simulate_click(toggle.center(), Modifiers::default());
+    let expand = window
+        .debug_bounds("collapsed-rail-toggle")
+        .expect("collapsed rail toggle at the far left");
+    window.simulate_click(expand.center(), Modifiers::default());
     draw(&mut window);
     assert!(window.debug_bounds("session-manager-panel").is_some());
+}
+
+#[gpui::test]
+fn rail_toggle_and_settings_buttons_live_in_their_agreed_slots(cx: &mut TestAppContext) {
+    let (workspace, mut window) = open_session_manager_workspace(cx);
+    draw(&mut window);
+    // Expanded: the rail toggle sits in the session manager title row, left of
+    // the panel's right edge; the settings gear sits right of the right-sidebar
+    // toggle.
+    let title = window.debug_bounds("session-manager-header").expect("session manager title");
+    let collapse = window.debug_bounds("toggle-session-manager").expect("rail toggle");
+    let gear = window.debug_bounds("open-settings").expect("settings button");
+    let right_sidebar = window.debug_bounds("toggle-right-sidebar").expect("right sidebar");
+    assert!(collapse.left() >= title.left() && collapse.right() <= title.right());
+    assert!(
+        right_sidebar.right() <= gear.left(),
+        "settings button must sit right of the right-sidebar toggle"
+    );
+    assert!(window.debug_bounds("session-manager-close").is_none(), "close button was removed");
+
+    // Collapsed: the expand button sits at the far left of the title bar.
+    workspace.update(&mut window, |workspace, cx| workspace.toggle_sidebar(cx));
+    draw(&mut window);
+    let titlebar = window.debug_bounds("workspace-titlebar").expect("title bar");
+    let expand = window.debug_bounds("collapsed-rail-toggle").expect("collapsed rail toggle");
+    assert_eq!(expand.left(), titlebar.left());
+    assert!(window.debug_bounds("session-manager-header").is_none());
+    assert!(window.debug_bounds("open-settings").is_some(), "settings stays reachable");
 }
 
 #[gpui::test]

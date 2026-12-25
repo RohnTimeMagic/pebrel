@@ -298,11 +298,16 @@ mod tests {
                     };
                 assert_eq!(title.size.height, px(expected_height));
                 let controls = window.debug_bounds("titlebar-right-controls").unwrap();
-                let last_button = window.debug_bounds("toggle-right-sidebar").unwrap();
+                let last_button = window.debug_bounds("open-settings").unwrap();
                 assert_eq!(
                     controls.right() - last_button.right(),
                     px(crate::platform::window_chrome::RIGHT_CONTROLS_INSET),
                     "toolbar actions keep their gap before the native controls"
+                );
+                let right_sidebar = window.debug_bounds("toggle-right-sidebar").unwrap();
+                assert!(
+                    right_sidebar.right() <= last_button.left(),
+                    "settings button sits to the right of the right-sidebar toggle"
                 );
             }
         }

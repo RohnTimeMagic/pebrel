@@ -5,13 +5,14 @@
 //! walks the prepared rows and never touches settings or profile files.
 
 use super::*;
-use crate::gpui_shell::widgets::toolbar_button;
 use crate::i18n::{Message, UiLanguage};
 use crate::ssh_profiles::{SshFolder, SshProfiles};
 use gpui::{ClickEvent, FocusHandle};
 use gpui_component::scroll::Scrollbar;
 
 pub(super) const DEFAULT_WIDTH: f32 = pebrel_settings::DEFAULT_SIDEBAR_WIDTH;
+/// 左轨折叠后标题栏最左端展开按钮槽的总宽（8px 左内边距 + 32px 按钮）。
+pub(super) const COLLAPSED_TOGGLE_W: f32 = 40.0;
 const MIN_VISIBLE_VIEWPORT: f32 = 640.0;
 const SEARCH_HEIGHT: f32 = 32.0;
 const ROW_HEIGHT: f32 = 32.0;
@@ -256,10 +257,6 @@ impl NebulaWorkspace {
         cx.notify();
     }
 
-    pub(super) fn close_session_manager(&mut self, cx: &mut Context<Self>) {
-        self.toggle_sidebar(cx);
-    }
-
     pub(super) fn refresh_session_manager(&mut self, cx: &mut Context<Self>) {
         if self.sidebar_collapsed {
             return;
@@ -293,19 +290,33 @@ impl NebulaWorkspace {
         }
     }
 
+    /// 折叠/展开左轨的按钮。图标与右侧栏按钮同款：展开时左轨填充，折叠时
+    /// 为轮廓。展开状态放在会话管理器标题行，折叠状态放在标题栏最左端。
     pub(super) fn render_session_manager_toggle(
         &self,
         window: &Window,
         disabled: bool,
+        button_px: f32,
+        icon_px: f32,
         cx: &mut Context<Self>,
     ) -> Button {
         let language = crate::gpui_shell::config::ui_language(cx);
         let label = language.text(Message::ChromeToggleSidebar);
         let open = self.sidebar_visible(window, cx);
-        toolbar_button("toggle-session-manager", IconName::Folder, disabled)
+        let icon = if open {
+            Icon::new(Icon::empty())
+                .path(crate::gpui_shell::assets::nav::SIDEBAR_EXPANDED)
+                .size(px(icon_px))
+        } else {
+            Icon::new(IconName::PanelLeft).size(px(icon_px))
+        };
+        Button::new("toggle-session-manager")
             .debug_selector(|| "toggle-session-manager".into())
-            .toggled(open)
-            .when(open, |button| crate::gpui_shell::theme::selected_glass(button, cx))
+            .icon(icon)
+            .ghost()
+            .size(px(button_px))
+            .disabled(disabled)
+            .when(!disabled, |button| button.cursor_pointer())
             .aria_label(label)
             .tooltip(label)
             .on_click(cx.listener(|this, _, window, cx| {
@@ -380,6 +391,31 @@ impl NebulaWorkspace {
             .into_any_element()
     }
 
+    /// 左轨折叠时标题栏最左端的展开按钮（32px，8px 左内边距）。
+    pub(super) fn render_collapsed_rail_toggle(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let toggle = self.render_session_manager_toggle(window, false, 32.0, 18.0, cx);
+        title_bar_panel_controls()
+            .debug_selector(|| "collapsed-rail-toggle".into())
+            .flex_shrink_0()
+            .w(px(COLLAPSED_TOGGLE_W))
+            .pl(px(8.0))
+            .child(toggle)
+            .into_any_element()
+    }
+
+    /// 左轨折叠时是否在标题栏最左端显示展开按钮。设置页、阅读专注或视口过窄
+    /// 时左轨本就不可用，此时不显示该按钮。
+    pub(super) fn rail_collapsed_toggle_visible(&self, window: &Window, cx: &App) -> bool {
+        self.sidebar_collapsed
+            && !self.settings_open
+            && !self.reader_focus_active(cx)
+            && f32::from(window.viewport_size().width) >= MIN_VISIBLE_VIEWPORT
+    }
+
     /// 「会话管理器」标题与顶部标签栏同一行、同一高度带：放在标题栏的左轨
     /// 预留区，而不是左侧面板内部。标题栏子元素必须包在 `title_bar_panel_controls`
     /// 里，否则点击会冒泡成窗口拖动起手。
@@ -387,12 +423,13 @@ impl NebulaWorkspace {
         &self,
         row_height: gpui::Length,
         width: f32,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
         let language = crate::gpui_shell::config::ui_language(cx);
         let title = language.text(Message::HostsSessionManager);
-        let close_label = language.text(Message::CommonClose);
         let refresh_label = language.text(Message::HostsReload);
+        let toggle = self.render_session_manager_toggle(window, false, 28.0, 16.0, cx);
         h_flex()
             .debug_selector(|| "session-manager-header".into())
             .h_full()
@@ -433,16 +470,7 @@ impl NebulaWorkspace {
                                 cx.listener(|this, _, _, cx| this.refresh_session_manager(cx)),
                             ),
                     )
-                    .child(
-                        Button::new("session-manager-close")
-                            .debug_selector(|| "session-manager-close".into())
-                            .icon(IconName::Close)
-                            .ghost()
-                            .small()
-                            .size(px(28.0))
-                            .tooltip(close_label)
-                            .on_click(cx.listener(|this, _, _, cx| this.close_session_manager(cx))),
-                    ),
+                    .child(title_bar_panel_controls().h_auto().child(toggle)),
             )
             .into_any_element()
     }

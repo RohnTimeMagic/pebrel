@@ -181,16 +181,25 @@ impl NebulaWorkspace {
         };
         let language = crate::gpui_shell::config::ui_language(cx);
         let manager_w = self.visible_session_manager_width(window, cx);
+        let collapsed_toggle = manager_w <= 0.0 && self.rail_collapsed_toggle_visible(window, cx);
+        let leading_w = if manager_w > 0.0 {
+            manager_w
+        } else if collapsed_toggle {
+            super::session_manager::COLLAPSED_TOGGLE_W
+        } else {
+            0.0
+        };
         // The rail width is reserved in the title bar so the tab strip lines up
         // with the rail's edge. When the session manager is visible, its title
         // lives in that reservation, on the same row and height band as the tabs.
+        // When collapsed, the expand button sits at the far left of the bar.
         let rail_reserve = if manager_w > 0.0 {
-            self.render_session_manager_title_bar(row_height, manager_w, cx)
+            self.render_session_manager_title_bar(row_height, manager_w, window, cx)
+        } else if collapsed_toggle {
+            self.render_collapsed_rail_toggle(window, cx)
         } else {
-            div().w(px(manager_w)).into_any_element()
+            div().into_any_element()
         };
-        let session_manager_button =
-            self.render_session_manager_toggle(window, settings_active, cx);
         let port_forward_button = self.render_port_forward_button(cx);
         let theme = cx.theme();
         let muted = theme.muted_foreground;
@@ -210,7 +219,7 @@ impl NebulaWorkspace {
         let TopTabStripMetrics { tab_w, strip_w, overflow, viewport_w: tab_viewport_w } =
             top_tab_strip_metrics_with_leading(
                 f32::from(window.viewport_size().width),
-                manager_w,
+                leading_w,
                 port_forward_button.is_some(),
                 self.top_tab_count(),
             );
@@ -677,10 +686,29 @@ impl NebulaWorkspace {
                             })),
                     )
                     .when_some(port_forward_button, |controls, button| controls.child(button))
-                    .child(session_manager_button)
-                    .child(self.render_right_sidebar_button(settings_active, cx)),
+                    .child(self.render_right_sidebar_button(settings_active, cx))
+                    .child(self.render_top_settings_button(settings_active, cx)),
             )
             .into_any_element()
+    }
+
+    /// 顶部工具区的设置按钮：位于「展开或收起右侧栏」右侧，与右侧栏按钮同款。
+    pub(super) fn render_top_settings_button(
+        &self,
+        settings_active: bool,
+        cx: &mut Context<Self>,
+    ) -> Button {
+        let language = crate::gpui_shell::config::ui_language(cx);
+        let label = language.text(Message::ChromeSettingsShortcut);
+        toolbar_button("open-settings", IconName::Settings, false)
+            .debug_selector(|| "open-settings".into())
+            .toggled(settings_active)
+            .when(settings_active, |button| crate::gpui_shell::theme::selected_glass(button, cx))
+            .aria_label(label)
+            .tooltip(label)
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.toggle_settings(window, cx);
+            }))
     }
 
     pub(super) fn reveal_active_tab(&mut self, _cx: &gpui::App) {
@@ -723,18 +751,25 @@ impl NebulaWorkspace {
         cx: &mut Context<Self>,
     ) {
         let manager_w = self.visible_session_manager_width(window, cx);
+        let leading_w = if manager_w > 0.0 {
+            manager_w
+        } else if self.rail_collapsed_toggle_visible(window, cx) {
+            super::session_manager::COLLAPSED_TOGGLE_W
+        } else {
+            0.0
+        };
         let TopTabStripMetrics { tab_w, strip_w, overflow, viewport_w } =
             top_tab_strip_metrics_with_leading(
                 f32::from(window.viewport_size().width),
-                manager_w,
+                leading_w,
                 self.active_ready_ssh_view(cx).is_some(),
                 self.top_tab_count(),
             );
         if !overflow {
             return;
         }
-        // 视口左缘 = 左内边距 + 会话管理器宽度 + 左侧翻页按钮。
-        let left = TOP_TAB_LEFT_INSET + manager_w + TOP_TAB_NUDGE_W;
+        // 视口左缘 = 左内边距 + 左轨（或折叠按钮槽）+ 左侧翻页按钮。
+        let left = TOP_TAB_LEFT_INSET + leading_w + TOP_TAB_NUDGE_W;
         let right = left + viewport_w;
         let dir = if pointer_x <= left + TOP_TAB_EDGE_BAND {
             -1.0
