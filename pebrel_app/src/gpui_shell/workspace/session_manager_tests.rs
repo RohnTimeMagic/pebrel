@@ -354,12 +354,16 @@ fn rail_toggle_and_settings_buttons_live_in_their_agreed_slots(cx: &mut TestAppC
     );
     assert!(window.debug_bounds("session-manager-close").is_none(), "close button was removed");
 
-    // Collapsed: the expand button sits at the far left of the title bar.
+    // Collapsed: the expand button sits at the far left of the title bar
+    // content area, after any native window-control inset (macOS traffic lights).
     workspace.update(&mut window, |workspace, cx| workspace.toggle_sidebar(cx));
     draw(&mut window);
     let titlebar = window.debug_bounds("workspace-titlebar").expect("title bar");
+    let native_left = window.update(|window, _| {
+        crate::platform::window_chrome::layout(window).map_or(0.0, |layout| layout.left_inset)
+    });
     let expand = window.debug_bounds("collapsed-rail-toggle").expect("collapsed rail toggle");
-    assert_eq!(expand.left(), titlebar.left());
+    assert_eq!(expand.left(), titlebar.left() + px(native_left));
     assert!(window.debug_bounds("session-manager-header").is_none());
     assert!(window.debug_bounds("open-settings").is_some(), "settings stays reachable");
 }
@@ -375,7 +379,10 @@ fn session_manager_title_shares_the_tab_row_in_the_title_bar(cx: &mut TestAppCon
     let row = window.debug_bounds("session-manager-title-row").expect("session manager title row");
     let slot = window.debug_bounds("session-manager-slot").expect("session manager slot");
     let titlebar = window.debug_bounds("workspace-titlebar").expect("title bar");
-    assert_eq!(title.left(), slot.left());
+    let native_left = window.update(|window, _| {
+        crate::platform::window_chrome::layout(window).map_or(0.0, |layout| layout.left_inset)
+    });
+    assert_eq!(title.left(), slot.left() + px(native_left));
     assert_eq!(title.size.width, slot.size.width);
     assert_eq!(row.bottom(), titlebar.bottom(), "title row sits on the title bar");
     assert!(
