@@ -5,7 +5,7 @@
   <summary>GPU-accelerated terminal for local and remote workflows</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
-  <developer_name>Kuddev</developer_name>
+  <developer_name>RohnTimeMagic</developer_name>
   <description>
     <p>
       Pebrel combines GPU-accelerated terminal rendering, local and
@@ -20,7 +20,7 @@
     <category>System</category>
     <category>TerminalEmulator</category>
   </categories>
-  <url type="homepage">https://github.com/Kuddev/pebrel</url>
-  <url type="bugtracker">https://github.com/Kuddev/pebrel/issues</url>
+  <url type="homepage">https://github.com/RohnTimeMagic/pebrel</url>
+  <url type="bugtracker">https://github.com/RohnTimeMagic/pebrel/issues</url>
   <content_rating type="oars-1.1" />
 </component>

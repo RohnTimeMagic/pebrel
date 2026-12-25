@@ -186,7 +186,7 @@ fun RelayDeploymentFlow(repository: SessionRepository, onCancel: () -> Unit) {
                     manualLinkFailed = false
                     try {
                         context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse("https://github.com/Kuddev/pebrel/releases")))
+                            android.net.Uri.parse("https://github.com/RohnTimeMagic/pebrel/releases")))
                     } catch (_: Exception) { manualLinkFailed = true }
                 }) { Text(stringResource(R.string.service_manual_download)) }
                 if (manualLinkFailed) Text(stringResource(R.string.service_manual_download_failed), color = MaterialTheme.colorScheme.error)

@@ -316,7 +316,7 @@ cat >"$work/debian/control" <<EOF
 Source: $package_name
 Section: utils
 Priority: optional
-Maintainer: Kuddev <Kuddev@users.noreply.github.com>
+Maintainer: RohnTimeMagic <RohnTimeMagic@users.noreply.github.com>
 Standards-Version: 4.6.2
 
 Package: $package_name
@@ -345,11 +345,11 @@ Version: $expected_deb_version
 Section: utils
 Priority: optional
 Architecture: amd64
-Maintainer: Kuddev <Kuddev@users.noreply.github.com>
+Maintainer: RohnTimeMagic <RohnTimeMagic@users.noreply.github.com>
 Installed-Size: $installed_size
 Depends: $dependencies, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-libav
 Recommends: libsecret-tools, gnome-keyring
-Homepage: https://github.com/Kuddev/pebrel
+Homepage: https://github.com/RohnTimeMagic/pebrel
 Description: $package_description
  GPU-accelerated terminal for local and remote workflows.
 $package_note

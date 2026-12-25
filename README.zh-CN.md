@@ -13,17 +13,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Kuddev/pebrel/releases/latest"><img src="https://img.shields.io/github/v/release/Kuddev/pebrel?style=flat-square&color=2f81f7&logo=github" alt="最新版本" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/Kuddev/pebrel?style=flat-square&color=3fb950" alt="许可协议" /></a>
-  <a href="https://github.com/Kuddev/pebrel/stargazers"><img src="https://img.shields.io/github/stars/Kuddev/pebrel?style=flat-square&color=ffd33d&logo=github" alt="Stars" /></a>
-  <a href="https://pebrel.com/docs/"><img src="https://img.shields.io/badge/%E6%96%87%E6%A1%A3-pebrel.com-0969da?style=flat-square&logo=readthedocs&logoColor=white" alt="官方文档" /></a>
-  <a href="https://discord.gg/VFn4rcxmhn"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord" /></a>
-  <a href="https://linux.do"><img src="https://img.shields.io/badge/%E5%8F%8B%E9%93%BE-linux.do-ffb003?style=flat-square&logo=discourse&logoColor=white" alt="linux.do" /></a>
+  <a href="https://github.com/RohnTimeMagic/pebrel/releases/latest"><img src="https://img.shields.io/github/v/release/RohnTimeMagic/pebrel?style=flat-square&color=2f81f7&logo=github" alt="最新版本" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/RohnTimeMagic/pebrel?style=flat-square&color=3fb950" alt="许可协议" /></a>
+  <a href="https://github.com/RohnTimeMagic/pebrel/stargazers"><img src="https://img.shields.io/github/stars/RohnTimeMagic/pebrel?style=flat-square&color=ffd33d&logo=github" alt="Stars" /></a>
 </p>
 
 <p align="center">
   <a href="#下载"><strong>立即下载</strong></a> ·
-  <a href="https://pebrel.com/docs/"><strong>使用文档</strong></a> ·
+  <a href="#文档索引"><strong>使用文档</strong></a> ·
   <a href="CHANGELOG.md"><strong>更新日志</strong></a> ·
   <a href="CONTRIBUTING.md"><strong>参与贡献</strong></a>
 </p>
@@ -32,54 +29,29 @@
   <a href="README.md">English</a> · <strong>简体中文</strong> · <a href="README.ja.md">日本語</a>
 </p>
 
+> **Fork 说明：** 本仓库由
+> [RohnTimeMagic/pebrel](https://github.com/RohnTimeMagic/pebrel) 独立维护，基于上游
+> [Kuddev/pebrel](https://github.com/Kuddev/pebrel) 项目。功能与发布节奏可能与上游不同。
+> 请将问题反馈到本仓库。
+
 <p align="center">
   <img src="docs/screenshots/nebula-top-tabs.png" alt="Pebrel 终端标签" width="1040" />
-</p>
-
-## 💖 赞助商
-
-<table>
-  <tr>
-    <td align="center" width="240">
-      <a href="https://cn.aiapi.bot/invite?code=MCYLZ5H6FR"><img src="extra/logo/sponsor_aiapi.png" alt="AIAPI" width="200" /></a><br />
-      <a href="https://cn.aiapi.bot/invite?code=MCYLZ5H6FR"><strong>AIAPI</strong></a>
-    </td>
-    <td>
-      <p><strong>感谢 AIAPI 对本项目的强力支持！</strong></p>
-      <p>AIAPI 致力于打造全网最稳定的 AI 模型中转站，面向个人开发者、技术团队与企业提供一站式统一接口。我们主打满血 Claude、满血 GPT 等顶尖模型，坚持原汁原味、绝不降智、不掺一滴水。依托动态多路调度保障高可用，性能、响应耗时与账单全程透明；配备顶级售后团队，问题极速响应、全程保驾护航。根据模型与路由策略，调用成本比官方基准价直降 40%–98%。</p>
-      <p><a href="https://cn.aiapi.bot/invite?code=MCYLZ5H6FR">访问 AIAPI</a></p>
-    </td>
-  </tr>
-</table>
-
-商业合作或赞助，请联系：[fickleheartedkeys@163.com](mailto:fickleheartedkeys@163.com)
-
-<p align="center">
-  <strong>Pebrel 微信交流群</strong>
-</p>
-
-<p align="center">
-  <a href="extra/community/wechat-group-2026-12-29.jpg"><img src="extra/community/wechat-group-2026-12-29.jpg" alt="Pebrel 微信交流群二维码，2026 年 12 月 29 日前有效" width="300" /></a>
-</p>
-
-<p align="center">
-  微信扫码加入，2026 年 12 月 29 日前有效。点击图片可查看原图。
 </p>
 
 ## 核心特性
 
 Pebrel（原名 Nebula）将本地 Shell、远程 SSH/SFTP 主机、项目文件与 AI 命令行工具整合进同一个 GPU 加速的原生工作区，覆盖桌面端与 Android。
 
-- **原生 GPU 工作区** — 基于 Rust 与 GPUI 渲染，支持侧栏/顶部标签、拖拽分屏、布局持久化、雾面/透明主题、Windows 后台驻留与 11 种界面语言（[工作区](https://pebrel.com/docs/workspace/)、[主题](https://pebrel.com/docs/themes/)）。
-- **原生 AI CLI 中心** — 专属图标与运行态、基于 Hook 的进度与待处理提醒、窗格级通知跳转、剪贴板图片粘贴，以及不依赖 WebView 的原生 Markdown/LaTeX 回答阅读器（[AI 工作流](https://pebrel.com/docs/agents/)、[文档阅读](https://pebrel.com/docs/documents/)）。
-- **零插件智能补齐** — 内置补齐引擎，无需 Shell 插件或 AI 请求即可发现 Git 分支、项目脚本、SSH 别名、WSL 发行版与当前目录文件，支持行内、列表与混合模式（[智能补齐](https://pebrel.com/docs/completions/)）。
-- **内置 SSH、SFTP 与版本控制** — 多字段主机检索、SSH 配置别名、跳板机与代理、SFTP 浏览与传输、本地文件树及集成 Git/SVN 操作（[SSH](https://pebrel.com/docs/ssh/)、[SFTP](https://pebrel.com/docs/sftp/)、[版本控制](https://pebrel.com/docs/vcs/)）。
-- **桌面端 + Android 伴侣端** — 原生 Android 预览版应用，支持 OpenSSH/SFTP、tmux 与基于自建中转的扫码配对（[移动端](https://pebrel.com/docs/mobile/)）。
-- **Lua 配置与自动化控制** — 支持校验与热重载的 Lua 配置（兼容既有 TOML 配置）及命令行 Runtime 控制能力（[配置指南](https://pebrel.com/docs/configuration/)、[Runtime](https://pebrel.com/docs/runtime/)）。
+- **原生 GPU 工作区** — 基于 Rust 与 GPUI 渲染，采用顶部标签与可折叠的会话管理器左轨，支持拖拽分屏、布局持久化、雾面/透明主题、Windows 后台驻留与 11 种界面语言。
+- **原生 AI CLI 中心** — 专属图标与运行态、基于 Hook 的进度与待处理提醒、窗格级通知跳转、剪贴板图片粘贴，以及不依赖 WebView 的原生 Markdown/LaTeX 回答阅读器。
+- **零插件智能补齐** — 内置补齐引擎，无需 Shell 插件或 AI 请求即可发现 Git 分支、项目脚本、SSH 别名、WSL 发行版与当前目录文件，支持行内、列表与混合模式。
+- **内置 SSH、SFTP 与版本控制** — 多字段主机检索、SSH 配置别名、跳板机与代理、SFTP 浏览与传输、本地文件树及集成 Git/SVN 操作。
+- **桌面端 + Android 伴侣端** — 原生 Android 预览版应用，支持 OpenSSH/SFTP、tmux 与基于自建中转的扫码配对。
+- **Lua 配置与自动化控制** — 支持校验与热重载的 Lua 配置（兼容既有 TOML 配置）及命令行 Runtime 控制能力。
 
 ## 下载
 
-前往 **[GitHub Releases 最新发布](https://github.com/Kuddev/pebrel/releases/latest)** 下载对应平台安装包。
+前往 **[GitHub Releases 最新发布](https://github.com/RohnTimeMagic/pebrel/releases/latest)** 下载对应平台安装包。
 
 | 平台 | 架构 | 安装包 | 渠道 |
 | --- | --- | --- | --- |
@@ -92,9 +64,9 @@ Pebrel（原名 Nebula）将本地 Shell、远程 SSH/SFTP 主机、项目文件
 - **Windows**：运行 `-setup.exe` 安装，或解压 `.zip` 后直接启动 `pebrel.exe`（保留随包目录结构）。
 - **macOS**：打开 `.dmg` 并将 Pebrel 拖入“应用程序”。临时签名的预览版首次启动可能需要在 **系统设置 → 隐私与安全性** 中点击 **仍要打开**。
 - **Linux**：安装 `.deb`，为 `.AppImage` 赋予执行权限，或解压 `.tar.gz` 运行。
-- **Android 与自建中转**：在手机安装 `.apk`。如需通过自建中转配对桌面会话，请先在手机端添加 SSH 主机并完成中转安装，随后在桌面端 **设置 → 手机连接 → 中转服务器** 选择同一主机生成二维码扫码配对。详见 [移动端指南](https://pebrel.com/docs/mobile/) 与 [离线中转安装说明](mobile/relay-native/INSTALL.md)。
+- **Android 与自建中转**：在手机安装 `.apk`。如需通过自建中转配对桌面会话，请先在手机端添加 SSH 主机并完成中转安装，随后在桌面端 **设置 → 手机连接 → 中转服务器** 选择同一主机生成二维码扫码配对。详见 [离线中转安装说明](mobile/relay-native/INSTALL.md)。
 
-完整平台要求、系统托盘/快捷终端集成与旧版 Nebula 升级步骤，请参阅 [INSTALL.md](INSTALL.md) 与 [安装文档](https://pebrel.com/docs/installation/)。
+完整平台要求、系统托盘/快捷终端集成与旧版 Nebula 升级步骤，请参阅 [INSTALL.md](INSTALL.md)。
 
 ## 功能一览
 
@@ -105,15 +77,6 @@ Pebrel（原名 Nebula）将本地 Shell、远程 SSH/SFTP 主机、项目文件
 <p align="center">
   <img src="docs/screenshots/split-ai-workflows.png" alt="OpenCode、Claude Code 与 Codex 分屏工作流" width="1040" />
 </p>
-
-<details>
-<summary>查看 AI 活动侧栏截图</summary>
-
-<p align="center">
-  <img src="docs/screenshots/ai-sidebar.png" alt="AI 活动侧栏" width="300" />
-</p>
-
-</details>
 
 ### 零插件智能补齐
 
@@ -159,7 +122,7 @@ pebrel config init --language zh-CN
 pebrel config check
 ```
 
-Lua 配置通过 `require 'pebrel'` 与 `pebrel.config_builder()` 编写，支持实时热重载，校验失败时自动回退至上一份有效配置，同时兼容既有 TOML 配置。详见 [docs/lua-configuration.md](docs/lua-configuration.md) 与 [配置文档](https://pebrel.com/docs/configuration/)。
+Lua 配置通过 `require 'pebrel'` 与 `pebrel.config_builder()` 编写，支持实时热重载，校验失败时自动回退至上一份有效配置，同时兼容既有 TOML 配置。详见 [docs/lua-configuration.md](docs/lua-configuration.md)。
 
 ### 从源码构建
 
@@ -173,65 +136,33 @@ cargo build --release --locked -p pebrel --bin pebrel --features gpui-shell
 
 ## 文档索引
 
-完整文档托管在 **[pebrel.com/docs](https://pebrel.com/docs/)**：
+完整文档位于本仓库：
 
 | 主题 | 文档入口 |
 | --- | --- |
-| 快速上手 | [快速开始](https://pebrel.com/docs/quickstart/) · [安装说明](https://pebrel.com/docs/installation/) |
-| 终端与 AI | [工作区](https://pebrel.com/docs/workspace/) · [AI 工作流](https://pebrel.com/docs/agents/) · [智能补齐](https://pebrel.com/docs/completions/) · [Runtime 控制](https://pebrel.com/docs/runtime/) |
-| 远程与移动端 | [SSH](https://pebrel.com/docs/ssh/) · [SFTP](https://pebrel.com/docs/sftp/) · [Android 与中转](https://pebrel.com/docs/mobile/) |
-| 个性化与排障 | [配置指南](https://pebrel.com/docs/configuration/) · [主题外观](https://pebrel.com/docs/themes/) · [故障排除](https://pebrel.com/docs/troubleshooting/) |
-| 工程与架构 | [架构设计](docs/architecture.md) · [多语言规范](docs/internationalization.md) |
+| 快速上手 | [安装说明](INSTALL.md) · [更新日志](CHANGELOG.md) |
+| 配置与自动化 | [Lua 配置指南](docs/lua-configuration.md) · [Runtime 控制 API](docs/runtime-control-api.md) · [Runtime API Schema](docs/runtime-api-v1.schema.json) |
+| 远程与移动端 | [离线中转安装说明](mobile/relay-native/INSTALL.md) · [Runtime Skill](docs/skills/pebrel-runtime/SKILL.md) |
+| 工程与架构 | [架构设计](docs/architecture.md) · [多语言规范](docs/internationalization.md) · [工程约束](docs/project-constraints.md) · [工程依据](docs/engineering-evidence.md) |
 
-## 联系方式
-
-<p>
-  <a href="https://discord.gg/VFn4rcxmhn"><img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="加入 Pebrel Discord" /></a>
-  <a href="https://github.com/Kuddev/pebrel/issues"><img src="https://img.shields.io/badge/GitHub-Issues-24292f?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Issues" /></a>
-  <a href="https://pebrel.com"><img src="https://img.shields.io/badge/Website-pebrel.com-2f81f7?style=for-the-badge&logo=googlechrome&logoColor=white" alt="pebrel.com" /></a>
-</p>
+## 链接
 
 <p>
-  <a href="https://trendshift.io/repositories/127463?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-127463" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/127463/daily?language=Rust" alt="Kuddev/pebrel | Trendshift" width="220" /></a>
+  <a href="https://github.com/RohnTimeMagic/pebrel/issues"><img src="https://img.shields.io/badge/GitHub-Issues-24292f?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Issues" /></a>
+  <a href="https://github.com/RohnTimeMagic/pebrel/releases"><img src="https://img.shields.io/badge/GitHub-Releases-2f81f7?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Releases" /></a>
 </p>
-
-<p>
-  <a href="https://atomgit.com/kettys/pebrel"><img src="https://atomgit.com/kettys/pebrel/star/badge.svg" alt="AtomGit Stars" /></a>
-  <a href="https://hub.xerj.org/contributors/Kuddev"><img src="https://hub.xerj.org/contributors/Kuddev/badge.svg" alt="XERJ Corpus Hub contributor" /></a>
-</p>
-
-## 友情链接
-
-- **[linux.do](https://linux.do)** - 新的理想型社区。
 
 ## 参与贡献与安全
 
 - 欢迎提交 Issue 与 Pull Request，提交前请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [docs/architecture.md](docs/architecture.md)。
 - 如需私密报告安全漏洞，请参阅 [SECURITY.md](SECURITY.md)。
 
-<a href="https://github.com/Kuddev/pebrel/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=Kuddev/pebrel" alt="Pebrel 贡献者" />
-</a>
-
 ## 致谢
 
 Pebrel 使用了第三方终端、界面和字体组件，组件来源、版权与许可证声明统一保留在 [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES) 和 [licenses/](licenses/) 中。
 
-<p>感谢 <a href="https://molchuan.com/"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="extra/logo/acknowledgement_1molchuan_dark.png">
-  <img alt="1molchuan" src="extra/logo/acknowledgement_1molchuan_light.png" width="120">
-</picture></a> 为 Pebrel 的开发提供额外支持。</p>
+本仓库基于上游 [Kuddev/pebrel](https://github.com/Kuddev/pebrel) 项目 fork，并保留上游版权与许可证声明。
 
 ## 开源许可
 
 本项目采用 **[GNU General Public License v3.0](LICENSE)**（`GPL-3.0-or-later`）开源许可协议。
-
-## ⭐ Star History
-
-<a href="https://star-history.com/#Kuddev/pebrel&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Kuddev/pebrel&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=Kuddev/pebrel&type=Date" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=Kuddev/pebrel&type=Date" />
-  </picture>
-</a>

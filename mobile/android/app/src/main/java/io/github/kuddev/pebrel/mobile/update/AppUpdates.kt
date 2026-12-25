@@ -34,7 +34,7 @@ internal class AppUpdates(
     context: Context,
     private val client: OkHttpClient = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS)
         .callTimeout(20, TimeUnit.SECONDS).followRedirects(false).build(),
-    private val endpoint: String = "https://api.github.com/repos/Kuddev/pebrel/releases/latest",
+    private val endpoint: String = "https://api.github.com/repos/RohnTimeMagic/pebrel/releases/latest",
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val app = context.applicationContext
@@ -107,14 +107,14 @@ internal fun parseAppRelease(body: String, installedVersion: String, preview: Bo
     val newer = remote.zip(installed).firstOrNull { (a, b) -> a != b }?.let { (a, b) -> a > b } ?: false
     if (!newer) return null
     val pageUrl = json.getString("html_url")
-    if (!officialUrl(pageUrl, "/Kuddev/pebrel/releases/tag/$tag")) return null
+    if (!officialUrl(pageUrl, "/RohnTimeMagic/pebrel/releases/tag/$tag")) return null
     val assets = json.getJSONArray("assets")
     for (i in 0 until assets.length()) {
         val asset = assets.getJSONObject(i)
         val name = asset.getString("name")
         if (name != "Pebrel-$tag-android-universal${if (preview) "-preview" else ""}.apk") continue
         val url = asset.getString("browser_download_url")
-        if (officialUrl(url, "/Kuddev/pebrel/releases/download/$tag/$name") && asset.optLong("size") > 0) {
+        if (officialUrl(url, "/RohnTimeMagic/pebrel/releases/download/$tag/$name") && asset.optLong("size") > 0) {
             return AppRelease(tag.removePrefix("v"), pageUrl, url)
         }
     }

@@ -226,7 +226,7 @@ class CopilotReviewWorkflowTests(unittest.TestCase):
 
     def test_coderabbit_config_disables_independent_automatic_reviews(self):
         config = (ROOT / '.coderabbit.yaml').read_text(encoding='utf-8')
-        for entry in ('enabled: false', 'auto_incremental_review: false', 'drafts: false', '- Kuddev'):
+        for entry in ('enabled: false', 'auto_incremental_review: false', 'drafts: false', '- RohnTimeMagic'):
             self.assertIn(entry, config)
 
     def test_coderabbit_does_not_duplicate_previous_ai_review(self):

@@ -14,7 +14,7 @@ else:
     from stable_release import expected_asset_names, validate_version
 
 
-REPOSITORY = "https://github.com/Kuddev/pebrel"
+REPOSITORY = "https://github.com/RohnTimeMagic/pebrel"
 
 
 def manifest_from_release(release: dict) -> dict:

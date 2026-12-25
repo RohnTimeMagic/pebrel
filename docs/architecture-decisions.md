@@ -1,5 +1,10 @@
 # Architecture decisions / 架构决策记录
 
+> Fork note: this repository (`RohnTimeMagic/pebrel`) is maintained independently
+> from the upstream `Kuddev/pebrel` project. The records below are the historical
+> upstream decision archive; owner and repository names inside them refer to
+> upstream.
+>
 > Historical consolidated archive. New non-trivial decisions after the 2026-09-19
 > governance migration live under the owning path in
 > [`architecture/notes/`](../architecture/notes/AGENTS.md). Existing ADRs keep their

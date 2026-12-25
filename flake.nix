@@ -117,7 +117,7 @@
 
           meta = {
             description = "AI-native, GPU-accelerated terminal emulator";
-            homepage = "https://github.com/Kuddev/pebrel";
+            homepage = "https://github.com/RohnTimeMagic/pebrel";
             license = p.lib.licenses.gpl3Plus;
             mainProgram = "pebrel";
             platforms = [ "x86_64-linux" ];

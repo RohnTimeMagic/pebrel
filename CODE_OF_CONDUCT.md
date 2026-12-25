@@ -11,9 +11,9 @@ Pebrel welcomes contributors and users with different backgrounds and levels of 
 
 ## Reporting
 
-Report conduct concerns privately to **fickleheartedkeys@163.com**. Include links
-and enough context for the maintainers to review the situation. Do not include
-unrelated private information.
+Report conduct concerns privately to the repository maintainers through GitHub.
+Include links and enough context for the maintainers to review the situation.
+Do not include unrelated private information.
 
 Maintainers may remove inappropriate content or restrict participation when needed
 to protect project discussions. Reports will be handled with respect for the

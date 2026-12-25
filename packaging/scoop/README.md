@@ -25,26 +25,17 @@ the application's existing user data location.
 
 ## Publish a bucket
 
-The independent public bucket is [Kuddev/scoop-bucket](https://github.com/Kuddev/scoop-bucket).
-This directory retains the source manifest; reviewed updates must also be committed
-to that bucket. Users can install with:
-
-```powershell
-scoop bucket add pebrel https://github.com/Kuddev/scoop-bucket
-scoop install pebrel/pebrel
-scoop update pebrel
-```
-
-The initial public bucket contains only `README.md` and `bucket/pebrel.json`.
-It distributes existing application releases, not plugin packages. Scoop Extras
-submission is separate and has not been performed.
+This repository does not maintain a separate public Scoop bucket. Use the local
+manifest installation above, or copy `bucket/pebrel.json` into your own bucket
+if you choose to publish one. It distributes existing application releases, not
+plugin packages. Scoop Extras submission is separate and has not been performed.
 
 ## Update the manifest
 
 The generator is offline and requires metadata from a published stable release:
 
 ```powershell
-$json = gh api repos/Kuddev/pebrel/releases/tags/vVERSION
+$json = gh api repos/RohnTimeMagic/pebrel/releases/tags/vVERSION
 [IO.File]::WriteAllText('release.json', ($json -join "`n"), [Text.UTF8Encoding]::new($false))
 python scripts/generate-scoop-manifest.py --release-json release.json --output packaging/scoop/bucket/pebrel.json
 ```
@@ -58,7 +49,7 @@ the standard Scoop bucket update tools, which calculate hashes for new downloads
 The `pre_install` hook writes a UTF-8 `pebrel-distribution` marker containing
 `scoop` next to the installed executable, on installation and upgrades. New
 product builds use it to stop standalone updater activity. Do not put this
-marker in the shared upstream ZIP: manually unpacked copies remain distinct.
+marker in the distributed ZIP: manually unpacked copies remain distinct.
 
 Before publishing a refreshed bucket, verify x64 / ARM64 installation, CLI,
 shortcuts, native console helpers, upgrading a running application, and uninstall

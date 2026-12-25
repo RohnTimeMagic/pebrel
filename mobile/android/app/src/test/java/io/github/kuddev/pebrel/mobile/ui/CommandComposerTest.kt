@@ -358,7 +358,7 @@ class CommandComposerTest {
         compose.onNodeWithText(context.getString(R.string.service_manual_download)).performScrollTo().performClick()
         val opened = org.robolectric.Shadows.shadowOf(context).nextStartedActivity
         assertEquals(android.content.Intent.ACTION_VIEW, opened.action)
-        assertEquals("https://github.com/Kuddev/pebrel/releases", opened.dataString)
+        assertEquals("https://github.com/RohnTimeMagic/pebrel/releases", opened.dataString)
     }
 
     @Test fun servicePageAllowsAnUnencryptedKeyAndSeparatesItsPassphraseFromAPassword() {

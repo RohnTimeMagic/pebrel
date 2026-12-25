@@ -21,10 +21,10 @@ import org.robolectric.annotation.Config
 class AppUpdatesTest {
     private fun release(tag: String = "v2.6.6", preview: Boolean = true): JSONObject {
         val name = "Pebrel-$tag-android-universal${if (preview) "-preview" else ""}.apk"
-        return JSONObject().put("tag_name", tag).put("html_url", "https://github.com/Kuddev/pebrel/releases/tag/$tag")
+        return JSONObject().put("tag_name", tag).put("html_url", "https://github.com/RohnTimeMagic/pebrel/releases/tag/$tag")
             .put("draft", false).put("prerelease", false).put("assets", JSONArray().put(JSONObject()
                 .put("name", name).put("size", 33000000)
-                .put("browser_download_url", "https://github.com/Kuddev/pebrel/releases/download/$tag/$name")))
+                .put("browser_download_url", "https://github.com/RohnTimeMagic/pebrel/releases/download/$tag/$name")))
     }
 
     private fun nextVersion(context: Context): String {
@@ -101,7 +101,7 @@ class AppUpdatesTest {
         assertNull(parseAppRelease(release().put("prerelease", true).toString(), "2.6.5", true))
     }
     @Test fun rejectsAssetRedirectsAndLookalikeDownloadHosts() {
-        for (url in listOf("http://github.com/Kuddev/pebrel/releases/download/v2.6.6/file.apk",
+        for (url in listOf("http://github.com/RohnTimeMagic/pebrel/releases/download/v2.6.6/file.apk",
             "https://github.com.attacker.example/file.apk", "https://github.com/other/project/file.apk")) {
             val payload = release()
             payload.getJSONArray("assets").getJSONObject(0).put("browser_download_url", url)

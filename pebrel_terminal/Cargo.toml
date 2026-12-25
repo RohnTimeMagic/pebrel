@@ -4,8 +4,8 @@ version = "2.7.0"
 license = "GPL-3.0-or-later"
 description = "Nebula terminal emulation core"
 readme = "../README.md"
-homepage = "https://github.com/Kuddev/pebrel"
-repository = "https://github.com/Kuddev/pebrel"
+homepage = "https://github.com/RohnTimeMagic/pebrel"
+repository = "https://github.com/RohnTimeMagic/pebrel"
 edition.workspace = true
 rust-version.workspace = true
 

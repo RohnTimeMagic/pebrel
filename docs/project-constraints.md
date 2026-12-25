@@ -74,9 +74,8 @@ Required human review rules:
   to PRs, Issues, and comments. Check the user need and any new provider, external
   link, or brand placement; passing CI and contributor status do not authorize
   promotion. Once unauthorized promotion is verified, close the PR or Issue
-  directly without requesting further maintainer confirmation. Direct business
-  requests to the policy's email contact. Preserve explicitly approved sponsorship
-  within its scope.
+  directly without requesting further maintainer confirmation. Commercial requests
+  must not be negotiated through PRs or Issues.
 - One authority for shared behavior: persistence, language registry, split rules,
   terminal state and domain transitions must not be reimplemented per UI shell.
 - Group by capability and lifecycle. Extract domain rules, I/O adapters, rendering
@@ -244,7 +243,7 @@ with the appropriate repository permissions must configure and verify:
 
 1. Require a PR and the unique **`architecture-contracts`** status check on protected
    branches; require an up-to-date branch or an appropriately configured merge queue.
-2. Require Code Owner approval. `@Kuddev` is the initial owner entry; verify the account
+2. Require Code Owner approval. `@RohnTimeMagic` is the initial owner entry; verify the account
    has write permission, and extend ownership to real maintainers as the team grows.
    Before enabling this requirement, ensure another authorized owner can review a
    maintainer-authored PR: an author cannot approve their own PR. With only one

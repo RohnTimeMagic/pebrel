@@ -2,8 +2,11 @@
 
 ## Reporting a Vulnerability
 
-Please report suspected security vulnerabilities privately to
-**fickleheartedkeys@163.com** before posting technical details in a public issue.
+Please report suspected security vulnerabilities privately through GitHub's
+private vulnerability reporting for this repository:
+[Report a vulnerability](https://github.com/RohnTimeMagic/pebrel/security/advisories/new)
+before posting technical details in a public issue. If private reporting is
+unavailable, contact the repository maintainer privately on GitHub.
 
 Include the affected Pebrel version, operating system, reproduction steps, expected
 and observed behavior, and the potential impact. A small reproduction using test

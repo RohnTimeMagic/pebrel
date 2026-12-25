@@ -5,6 +5,10 @@ Older releases keep their original filenames. Use the new installer to migrate
 an existing Nebula installation; configuration migration is handled by the
 application at startup.
 
+This repository is maintained at
+[`RohnTimeMagic/pebrel`](https://github.com/RohnTimeMagic/pebrel), based on the
+upstream [`Kuddev/pebrel`](https://github.com/Kuddev/pebrel) project.
+
 ## Linux Preview
 
 The 1.6.0 release provides three Linux x64 Preview packages.
@@ -41,7 +45,7 @@ the current connection instead; Pebrel does not silently claim to save it.
 On x86_64 Linux with Nix flakes enabled, install the application and its hook helper:
 
 ```sh
-nix profile add github:Kuddev/pebrel#pebrel
+nix profile add github:RohnTimeMagic/pebrel#pebrel
 ```
 
 ## macOS Preview
@@ -108,7 +112,7 @@ inherit the grant.
 ## Windows installer (recommended)
 
 1. Download `Pebrel-v<version>-windows-x64-setup.exe` from the
-   [Releases](https://github.com/Kuddev/pebrel/releases/latest) page.
+   [Releases](https://github.com/RohnTimeMagic/pebrel/releases/latest) page.
 2. Follow the wizard to choose the installation directory and optional desktop
    or Windows sign-in shortcuts. The default per-user installation does not
    require administrator rights.
@@ -179,7 +183,7 @@ runs on newer Windows versions, so it does not replace runtime acceptance on a
 Server 2019 desktop or the intended Remote Desktop/graphics configuration.
 
 ```powershell
-git clone https://github.com/Kuddev/pebrel
+git clone https://github.com/RohnTimeMagic/pebrel
 cd pebrel
 cargo build --release --locked -p pebrel --bin pebrel --features gpui-shell
 ```

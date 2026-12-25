@@ -8,7 +8,7 @@ reviews:
     auto_incremental_review: false
     drafts: false
     ignore_usernames:
-      - Kuddev
+      - RohnTimeMagic
   path_instructions:
     - path: "**/*"
       instructions: >-
