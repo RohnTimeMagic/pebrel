@@ -5,6 +5,60 @@ Every release entry is provided in English and Simplified Chinese.
 每个版本条目均同时提供英文和简体中文说明。
 
 
+## 2.7.3 - 2026-12-26
+
+```text
+PENDING FINAL BUILD  Pebrel-v2.7.3-linux-x64-preview.AppImage
+PENDING FINAL BUILD  Pebrel-v2.7.3-linux-x64-preview.deb
+PENDING FINAL BUILD  Pebrel-v2.7.3-linux-x64-preview.tar.gz
+PENDING FINAL BUILD  Pebrel-v2.7.3-windows-x64.zip
+PENDING FINAL BUILD  Pebrel-v2.7.3-windows-x64-setup.exe
+PENDING FINAL BUILD  Pebrel-v2.7.3-windows-arm64.zip
+PENDING FINAL BUILD  Pebrel-v2.7.3-windows-arm64-setup.exe
+PENDING FINAL BUILD  Pebrel-v2.7.3-android-universal-preview.apk
+PENDING FINAL BUILD  Pebrel-v2.7.3-relay-manual.tar.gz
+```
+
+### English
+
+Linux and Android downloads are Preview builds. This release is published from the RohnTimeMagic/pebrel fork, based on upstream Pebrel 2.7.0, and routes update checks and repository links to this fork. macOS packages are temporarily omitted because Apple Silicon GitHub-hosted runners were unavailable; Windows, Linux, and Android packages are included.
+
+#### Added
+
+- Added a left-rail session manager with host search, SSH folder tree browsing, and click or Enter to connect, collapsible with `Ctrl+Shift+B` (`Cmd+B` on macOS) or the title bar toggle button.
+- Added folders and custom storage organization for saved SSH hosts.
+- Added a Settings button to the right side of the title bar toolbar, next to the right-sidebar toggle.
+
+#### Fixed
+
+- Fixed top tab drag reordering failing to activate when the native tab drag handler consumed pointer movement before the reorder threshold.
+
+#### Improved
+
+- Improved workspace tabs to live exclusively in the top bar, retiring the vertical tab sidebar and sidebar tab grouping.
+- Improved the left rail collapse toggle so it sits in the session manager title row when expanded and at the far left of the title bar when collapsed, using the same panel icon style as the right-sidebar toggle.
+- Improved documentation and package metadata to distinguish this fork (`RohnTimeMagic/pebrel`) from upstream, and removed the in-app Sponsors page and upstream community links.
+
+### 中文
+
+Linux 和 Android 下载为预览版。本版本由 RohnTimeMagic/pebrel fork 发布，基于上游 Pebrel 2.7.0，并将更新检查与仓库链接指向本 fork。本版本因 Apple Silicon GitHub 托管 runner 不可用，暂时不包含 macOS 安装包；包含 Windows、Linux 和 Android 安装包。
+
+#### 新增
+
+- 新增左侧会话管理器，支持主机搜索、SSH 文件夹树浏览以及点击或回车连接，可通过 `Ctrl+Shift+B`（macOS 为 `Cmd+B`）或标题栏按钮折叠与展开。
+- 新增 SSH 主机的文件夹与自定义存储组织方式。
+- 在标题栏工具区右侧（右侧栏开关旁）新增设置按钮。
+
+#### 修复
+
+- 修复顶部标签拖动重排时，原生标签拖拽在重排阈值前截获指针移动导致拖动无法激活的问题。
+
+#### 改进
+
+- 调整工作区标签，仅在顶部标签栏显示，下线纵向标签侧栏与侧栏标签分组。
+- 调整左侧栏折叠按钮位置：展开时位于会话管理器标题行，折叠时位于标题栏最左端，并采用与右侧栏开关一致的面板图标样式。
+- 更新文档与打包元数据以区分本 fork（`RohnTimeMagic/pebrel`）与上游，并移除应用内赞助商页面与上游社区链接。
+
 ## 2.7.0 - 2026-12-23
 
 ```text
