@@ -79,6 +79,7 @@ class StableReleaseTests(unittest.TestCase):
     def release_job_runs(
         self, workflow: str, job: str, results: dict[str, str], include_android: str,
         *, cancelled: bool = False, windows_only: bool = False,
+        skip_macos: bool = False,
         event: str = "workflow_dispatch", publish: bool = False, ref_type: str = "tag",
     ) -> bool:
         section = workflow.split(f"\n  {job}:\n", 1)[1]
@@ -88,6 +89,7 @@ class StableReleaseTests(unittest.TestCase):
         self.assertIn("!cancelled()", expression)
         values = {
             "cancelled()": repr(cancelled), "inputs.windows_only": repr(windows_only),
+            "inputs.skip_macos": repr(skip_macos),
             "inputs.publish": repr(publish), "github.event_name": repr(event),
             "github.ref_type": repr(ref_type),
             "needs.prepare.outputs.include_android": repr(include_android),
@@ -190,6 +192,9 @@ class StableReleaseTests(unittest.TestCase):
                     self.assertFalse(self.release_job_runs(workflow, "aggregate", {**results, job: status}, "false"))
         self.assertFalse(self.release_job_runs(workflow, "aggregate", results, "false", cancelled=True))
         self.assertFalse(self.release_job_runs(workflow, "aggregate", results, "false", windows_only=True))
+        skipped_macos = {**desktop, "macos": "skipped", "android": "skipped"}
+        self.assertTrue(self.release_job_runs(workflow, "aggregate", skipped_macos, "false", skip_macos=True))
+        self.assertFalse(self.release_job_runs(workflow, "aggregate", skipped_macos, "false"))
         verified = dict.fromkeys(("prepare", "native-tests", "aggregate"), "success")
         self.assertTrue(self.release_job_runs(workflow, "publish", verified, "false", publish=True))
         self.assertTrue(self.release_job_runs(workflow, "publish", verified, "false", event="push"))
@@ -214,6 +219,19 @@ class StableReleaseTests(unittest.TestCase):
         self.assertIn('asset_architecture="x64"', linux)
         self.assertIn('asset_architecture="x64"', macos)
         self.assertIn('asset_architecture="arm64"', macos)
+
+    def test_skip_macos_removes_macos_assets_and_accepts_partial_release_set(self) -> None:
+        names = expected_asset_names(VERSION, include_macos=False)
+        self.assertTrue(names)
+        self.assertFalse(any("-macos-" in name for name in names))
+        self.assertEqual(len(names), len(expected_asset_names(VERSION)) - 2)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in names:
+                write_fake_asset(root / name)
+            self.assertEqual(len(validate_assets(root, VERSION, include_macos=False)), len(names))
+            with self.assertRaises(StableReleaseError):
+                validate_assets(root, VERSION)
 
     def test_expected_assets_use_stable_public_names(self) -> None:
         names = expected_asset_names(VERSION)

@@ -21,6 +21,11 @@ on:
         description: Complete main commit pinned by the batch gate
         required: true
         type: string
+      skip_macos:
+        description: Skip macOS native validation and packages for a fork partial release
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       version:
@@ -34,6 +39,10 @@ on:
         type: boolean
       windows_only:
         description: Build only the missing Windows package, retaining other platform artifacts
+        type: boolean
+        default: false
+      skip_macos:
+        description: Skip macOS native validation and packages for a fork partial release
         type: boolean
         default: false
       source_commit:
@@ -74,6 +83,7 @@ jobs:
     uses: ./.github/workflows/linux-lua.yml
     with:
       release_validation: true
+      skip_macos: ${{ inputs.skip_macos || false }}
 
   prepare:
     name: Validate stable release inputs
@@ -110,6 +120,7 @@ jobs:
           REQUESTED_VERSION: ${{ inputs.version }}
           EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
+          SKIP_MACOS: ${{ inputs.skip_macos || false }}
         run: |
           version="$(python3 scripts/preview_release.py --print-package-version pebrel_app/Cargo.toml)"
           if [[ -n "$REQUESTED_VERSION" && "$REQUESTED_VERSION" != "$version" ]]; then
@@ -136,8 +147,14 @@ jobs:
               ["python3", "scripts/preview_release.py", "--print-package-version", "pebrel_app/Cargo.toml"],
               text=True,
           ).strip()
-          validate_notes(Path(f"docs/release-notes/v{version}.md"), version)
-          validate_changelog(Path("CHANGELOG.md"), version)
+          validate_notes(
+              Path(f"docs/release-notes/v{version}.md"), version,
+              include_macos=os.environ.get("SKIP_MACOS") != "true",
+          )
+          validate_changelog(
+              Path("CHANGELOG.md"), version,
+              include_macos=os.environ.get("SKIP_MACOS") != "true",
+          )
           include_android = any(name.endswith(".apk") for name in expected_asset_names(version))
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write(f"include_android={str(include_android).lower()}\n")
@@ -301,7 +318,7 @@ jobs:
 
   macos:
     name: macOS ${{ matrix.architecture }} stable package
-    if: ${{ !inputs.windows_only }}
+    if: ${{ !inputs.windows_only && !inputs.skip_macos }}
     needs: prepare
     timeout-minutes: 120
     strategy:
@@ -682,7 +699,8 @@ jobs:
     if: >-
       ${{ !cancelled() && !inputs.windows_only &&
           needs.prepare.result == 'success' && needs.linux.result == 'success' &&
-          needs.macos.result == 'success' && needs.windows.result == 'success' &&
+          (needs.macos.result == 'success' || (inputs.skip_macos && needs.macos.result == 'skipped')) &&
+          needs.windows.result == 'success' &&
           needs.windows-arm64.result == 'success' &&
           ((needs.prepare.outputs.include_android == 'true' && needs.android.result == 'success') ||
            (needs.prepare.outputs.include_android == 'false' && needs.android.result == 'skipped')) }}
@@ -691,6 +709,7 @@ jobs:
     env:
       PACKAGE_VERSION: ${{ needs.prepare.outputs.version }}
       INCLUDE_ANDROID: ${{ needs.prepare.outputs.include_android }}
+      SKIP_MACOS: ${{ inputs.skip_macos || false }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -709,24 +728,33 @@ jobs:
       - name: Validate conformance evidence and stable manifest
         env:
           SOURCE_COMMIT: ${{ github.sha }}
+          SKIP_MACOS: ${{ inputs.skip_macos || false }}
         run: |
           python3 - <<'PY'
           import os
           from pathlib import Path
           from scripts.preview_release import validate_evidence
-          validate_evidence(Path("stable-evidence"), os.environ["SOURCE_COMMIT"], windows_arm64=True)
+          validate_evidence(
+              Path("stable-evidence"), os.environ["SOURCE_COMMIT"], windows_arm64=True,
+              skip_macos=os.environ.get("SKIP_MACOS") == "true",
+          )
           PY
           if [[ "$INCLUDE_ANDROID" == true ]]; then
             python3 scripts/android_release.py --version "$PACKAGE_VERSION" --commit "$SOURCE_COMMIT" \
               --output release-dist --report stable-evidence/android-report.json --verify-evidence
           fi
-          python3 scripts/stable_release.py release-dist \
-            --version "$PACKAGE_VERSION" \
-            --mark-platform-previews \
-            --notes "docs/release-notes/v$PACKAGE_VERSION.md" \
-            --changelog CHANGELOG.md \
-            --write-checksums release-dist/SHA256SUMS \
+          args=(
+            --version "$PACKAGE_VERSION"
+            --mark-platform-previews
+            --notes "docs/release-notes/v$PACKAGE_VERSION.md"
+            --changelog CHANGELOG.md
+            --write-checksums release-dist/SHA256SUMS
             --write-notes release-dist/RELEASE_NOTES.md
+          )
+          if [[ "$SKIP_MACOS" == true ]]; then
+            args+=(--skip-macos)
+          fi
+          python3 scripts/stable_release.py release-dist "${args[@]}"
       - name: Upload complete stable release set
         uses: actions/upload-artifact@v4
         with:
@@ -750,6 +778,7 @@ jobs:
     env:
       PACKAGE_VERSION: ${{ needs.prepare.outputs.version }}
       INCLUDE_ANDROID: ${{ needs.prepare.outputs.include_android }}
+      SKIP_MACOS: ${{ inputs.skip_macos || false }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
@@ -808,8 +837,12 @@ jobs:
           if [[ "$INCLUDE_ANDROID" == true ]]; then
             android_assets=(release-dist/*.apk)
           fi
+          macos_assets=()
+          if [[ "$SKIP_MACOS" != true ]]; then
+            macos_assets=(release-dist/*.dmg)
+          fi
           gh release create "$tag" \
-            release-dist/*.AppImage release-dist/*.deb release-dist/*.dmg \
+            release-dist/*.AppImage release-dist/*.deb "${macos_assets[@]}" \
             release-dist/*.tar.gz release-dist/*.zip release-dist/*-setup.exe \
             "${android_assets[@]}" release-dist/SHA256SUMS \
             --target "$GITHUB_SHA" --title "Pebrel $PACKAGE_VERSION" \
@@ -822,6 +855,12 @@ jobs:
           else
             tag_commit="$tag_object"
           fi
-          python3 scripts/stable_release.py release-dist --version "$PACKAGE_VERSION" \
-            --verify-release "$RUNNER_TEMP/stable-release.json" \
+          verify_args=(
+            release-dist --version "$PACKAGE_VERSION"
+            --verify-release "$RUNNER_TEMP/stable-release.json"
             --commit "$GITHUB_SHA" --tag-commit "$tag_commit"
+          )
+          if [[ "$SKIP_MACOS" == true ]]; then
+            verify_args+=(--skip-macos)
+          fi
+          python3 scripts/stable_release.py "${verify_args[@]}"

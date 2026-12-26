@@ -7,12 +7,21 @@ on:
         description: Diagnose a previous Windows runtime without running a release validation
         type: string
         default: ""
+      skip_macos:
+        description: Skip macOS native validation for a fork partial release
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       release_validation:
         description: Run the complete release matrix including Intel macOS
         type: boolean
         required: true
+      skip_macos:
+        description: Skip macOS native validation for a fork partial release
+        type: boolean
+        required: false
+        default: false
   schedule:
     - cron: "23 19 * * *"
   push:
@@ -83,6 +92,7 @@ jobs:
           python scripts/ci_plan.py \
             --event-name "$GITHUB_EVENT_NAME" \
             --release-validation "${{ inputs.release_validation || false }}" \
+            --skip-macos "${{ inputs.skip_macos || false }}" \
             --event-path "$GITHUB_EVENT_PATH" \
             --output "$GITHUB_OUTPUT"
 

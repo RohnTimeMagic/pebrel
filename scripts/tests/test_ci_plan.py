@@ -134,6 +134,16 @@ class CiPlanCliTests(unittest.TestCase):
             with self.assertRaises(PlanError):
                 plan_matrices(event, {'pull_request': {'draft': False}}, [], release_validation=True)
 
+    def test_skip_macos_removes_macos_runners_from_release_plan(self):
+        native, release = plan_matrices(
+            "workflow_call", {}, release_validation=True, include_macos=False,
+        )
+        self.assertEqual(
+            [row["os"] for row in native],
+            ["ubuntu-24.04", "windows-2022", "windows-11-arm"],
+        )
+        self.assertEqual(release, [])
+
     def test_preview_push_checks_arm_and_dispatch_builds_both_macs(self):
         arm = {'runner': 'macos-26', 'architecture': 'aarch64', 'native_architecture': 'arm64'}
         intel = {'runner': 'macos-26-intel', 'architecture': 'x86_64', 'native_architecture': 'x86_64'}

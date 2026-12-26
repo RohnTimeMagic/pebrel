@@ -60,8 +60,13 @@ def preview_macos_matrix(event_name: str) -> list[dict[str, str]]:
     ]
 
 
-def _matrices(selected: set[str] | frozenset[str] | None = None) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
-    platforms = [p for p in PLATFORMS if selected is None or p.runner in selected]
+def _matrices(selected: set[str] | frozenset[str] | None = None,
+              *, include_macos: bool = True) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+    platforms = [
+        p for p in PLATFORMS
+        if (selected is None or p.runner in selected)
+        and (include_macos or p.macos_arch is None)
+    ]
     return (
         [{"os": platform.runner} for platform in platforms],
         [{"os": platform.runner} for platform in platforms if platform.release_check],
@@ -182,6 +187,7 @@ def plan_matrices(
     changed_paths: Sequence[str] | None = None,
     *,
     release_validation: bool = False,
+    include_macos: bool = True,
 ) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
     """Return native and release matrices for one validated event."""
 
@@ -190,7 +196,7 @@ def plan_matrices(
     if release_validation:
         if event_name not in {"workflow_call", "push", "workflow_dispatch"}:
             raise PlanError(f"invalid release validation event {event_name!r}")
-        return _matrices()
+        return _matrices(include_macos=include_macos)
 
     if event_name == "pull_request":
         pull_request = payload.get("pull_request")
@@ -200,10 +206,10 @@ def plan_matrices(
         if not isinstance(draft, bool):
             raise PlanError("pull_request.draft must be a boolean")
         paths, platforms = _pr_changes(pull_request) if changed_paths is None else (changed_paths, set())
-        return _matrices(select_pr_platforms(paths) | platforms)
+        return _matrices(select_pr_platforms(paths) | platforms, include_macos=include_macos)
 
     if event_name in NON_PR_EVENTS:
-        return _matrices(DEVELOPMENT_RUNNERS)
+        return _matrices(DEVELOPMENT_RUNNERS, include_macos=include_macos)
 
     supported = sorted(NON_PR_EVENTS | {"pull_request"})
     raise PlanError(f"unsupported event name {event_name!r}; expected one of {', '.join(supported)}")
@@ -243,6 +249,7 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--event-name", required=True)
     parser.add_argument("--release-validation", choices=("true", "false"), default="false")
+    parser.add_argument("--skip-macos", choices=("true", "false"), default="false")
     parser.add_argument("--event-path", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     return parser.parse_args(argv)
@@ -253,7 +260,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         payload = _read_event(arguments.event_path)
         native_matrix, release_matrix = plan_matrices(
-            arguments.event_name, payload, release_validation=arguments.release_validation == "true",
+            arguments.event_name, payload,
+            release_validation=arguments.release_validation == "true",
+            include_macos=arguments.skip_macos != "true",
         )
         write_outputs(arguments.output, native_matrix, release_matrix)
     except PlanError as exc:

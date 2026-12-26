@@ -33,7 +33,7 @@ def validate_version(version: str) -> None:
         raise StableReleaseError(f"invalid stable version: {version!r}")
 
 
-def expected_asset_names(version: str) -> tuple[str, ...]:
+def expected_asset_names(version: str, *, include_macos: bool = True) -> tuple[str, ...]:
     validate_version(version)
     version_parts = tuple(map(int, version.split(".")))
     names = (
@@ -60,11 +60,13 @@ def expected_asset_names(version: str) -> tuple[str, ...]:
     # The old-name installer was retired from 1.7.0; retain historical manifests.
     if version_parts < (1, 7, 0):
         names += (f"NebulaTerminal-{version}-windows-x64-setup.exe",)
+    if not include_macos:
+        names = tuple(name for name in names if "-macos-" not in name)
     return names
 
 
-def mark_platform_previews(directory: Path, version: str) -> None:
-    for name in expected_asset_names(version):
+def mark_platform_previews(directory: Path, version: str, *, include_macos: bool = True) -> None:
+    for name in expected_asset_names(version, include_macos=include_macos):
         if "-preview." not in name:
             continue
         original = directory / name.replace("-preview.", ".", 1)
@@ -108,8 +110,8 @@ def _check_magic(path: Path) -> None:
         raise StableReleaseError(f"DMG has no UDIF trailer: {path.name}")
 
 
-def validate_assets(directory: Path, version: str) -> list[Path]:
-    expected = set(expected_asset_names(version))
+def validate_assets(directory: Path, version: str, *, include_macos: bool = True) -> list[Path]:
+    expected = set(expected_asset_names(version, include_macos=include_macos))
     generated = {"SHA256SUMS", "RELEASE_NOTES.md"}
     if not directory.is_dir():
         raise StableReleaseError(f"asset directory does not exist: {directory}")
@@ -160,7 +162,7 @@ def _validate_english_change_entries(english: str, categories: tuple[str, ...]) 
         raise StableReleaseError("stable release notes need an English change heading")
 
 
-def validate_notes(source: Path, version: str) -> str:
+def validate_notes(source: Path, version: str, *, include_macos: bool = True) -> str:
     validate_version(version)
     notes = source.read_text(encoding="utf-8").strip()
     if not notes.startswith(f"# Pebrel {version}\n"):
@@ -200,7 +202,7 @@ def validate_notes(source: Path, version: str) -> str:
             match.group(1)
             for match in re.finditer(r"(?m)^\s*[0-9a-fA-F]{64}\s{2}(\S+)\s*$", checksum_body)
         )
-        expected_names = set(expected_asset_names(version))
+        expected_names = set(expected_asset_names(version, include_macos=include_macos))
         if listed_names != expected_names:
             missing = sorted(expected_names - listed_names)
             unexpected = sorted(listed_names - expected_names)
@@ -223,7 +225,7 @@ def checksum_text(assets: list[Path]) -> str:
     return "".join(f"{sha256(path)}  {path.name}\n" for path in assets)
 
 
-def validate_changelog(source: Path, version: str) -> str:
+def validate_changelog(source: Path, version: str, *, include_macos: bool = True) -> str:
     changelog = source.read_text(encoding="utf-8")
     match = re.search(rf"(?m)^## {re.escape(version)}(?: - [^\n]*)?\n", changelog)
     if match is None:
@@ -231,14 +233,14 @@ def validate_changelog(source: Path, version: str) -> str:
     entry = re.split(r"(?m)^## ", changelog[match.end() :], maxsplit=1)[0]
     if not entry.strip():
         raise StableReleaseError(f"CHANGELOG.md has an empty {version} entry")
-    missing = [name for name in expected_asset_names(version) if name not in entry]
+    missing = [name for name in expected_asset_names(version, include_macos=include_macos) if name not in entry]
     if missing:
         raise StableReleaseError("CHANGELOG.md is missing stable asset names: " + ", ".join(missing))
     return entry
 
 
-def verify_release(metadata: dict, directory: Path, version: str, commit: str, tag_commit: str) -> None:
-    expected_names = set(expected_asset_names(version)) | {"SHA256SUMS"}
+def verify_release(metadata: dict, directory: Path, version: str, commit: str, tag_commit: str, *, include_macos: bool = True) -> None:
+    expected_names = set(expected_asset_names(version, include_macos=include_macos)) | {"SHA256SUMS"}
     if (
         metadata.get("name") != f"Pebrel {version}"
         or metadata.get("tag_name") != f"v{version}"
@@ -302,20 +304,22 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--verify-release", type=Path)
     parser.add_argument("--commit")
     parser.add_argument("--tag-commit")
+    parser.add_argument("--skip-macos", action="store_true")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
+        include_macos = not args.skip_macos
         if args.mark_platform_previews:
-            mark_platform_previews(args.directory.resolve(), args.version)
-        assets = validate_assets(args.directory.resolve(), args.version)
+            mark_platform_previews(args.directory.resolve(), args.version, include_macos=include_macos)
+        assets = validate_assets(args.directory.resolve(), args.version, include_macos=include_macos)
         notes = None
         if args.notes:
-            notes = validate_notes(args.notes.resolve(), args.version)
+            notes = validate_notes(args.notes.resolve(), args.version, include_macos=include_macos)
         if args.changelog:
-            validate_changelog(args.changelog.resolve(), args.version)
+            validate_changelog(args.changelog.resolve(), args.version, include_macos=include_macos)
         checksums = checksum_text(assets)
         if args.write_checksums:
             write_atomic(args.write_checksums.resolve(), checksums)
@@ -332,6 +336,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.version,
                 args.commit,
                 args.tag_commit,
+                include_macos=include_macos,
             )
         for path in assets:
             print(f"{sha256(path)}  {path.name}")

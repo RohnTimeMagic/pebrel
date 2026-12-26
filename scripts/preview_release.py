@@ -48,7 +48,7 @@ def verify_binary_freshness(binary: Path, repo: Path) -> None:
 
 
 def validate_evidence(directory: Path, commit: str, *, windows_arm64: bool = False,
-                      development: bool = False) -> None:
+                      development: bool = False, skip_macos: bool = False) -> None:
     root = str(Path(__file__).resolve().parents[1])
     if root not in sys.path:
         sys.path.insert(0, root)
@@ -63,6 +63,9 @@ def validate_evidence(directory: Path, commit: str, *, windows_arm64: bool = Fal
         del required_reports['macos-x86_64-report.json']
     if windows_arm64:
         required_reports["windows-arm64-report.json"] = "windows-aarch64"
+    if skip_macos:
+        required_reports.pop("macos-aarch64-report.json", None)
+        required_reports.pop("macos-x86_64-report.json", None)
     for name, platform in required_reports.items():
         report = json.loads((directory / name).read_text(encoding="utf-8"))
         if report.get("platform") != platform or report.get("build", {}).get("commit") != commit:
@@ -78,15 +81,16 @@ def validate_evidence(directory: Path, commit: str, *, windows_arm64: bool = Fal
     errors = compare_reports(reports, golden)
     if errors:
         raise ManifestError("cross-platform mismatch: " + "; ".join(errors))
-    for architecture in (('aarch64',) if development else ('aarch64', 'x86_64')):
-        name = f"macos-{architecture}-launch.json"
-        report = json.loads((directory / name).read_text(encoding="utf-8"))
-        if (report.get("status") != "passed" or report.get("commit") != commit
-                or report.get("architecture") != architecture
-                or report.get("launch_method") != "launchservices"
-                or report.get("utf8_locale") is not True or report.get("home_cwd") is not True
-                or report.get("screenshot") != "captured" or report.get("rendered_text") is not True):
-            raise ManifestError(f"installed macOS application did not pass LaunchServices smoke test: {name}")
+    if not skip_macos:
+        for architecture in (('aarch64',) if development else ('aarch64', 'x86_64')):
+            name = f"macos-{architecture}-launch.json"
+            report = json.loads((directory / name).read_text(encoding="utf-8"))
+            if (report.get("status") != "passed" or report.get("commit") != commit
+                    or report.get("architecture") != architecture
+                    or report.get("launch_method") != "launchservices"
+                    or report.get("utf8_locale") is not True or report.get("home_cwd") is not True
+                    or report.get("screenshot") != "captured" or report.get("rendered_text") is not True):
+                raise ManifestError(f"installed macOS application did not pass LaunchServices smoke test: {name}")
 
 
 def verify_release(metadata: dict, directory: Path, version: str, preview_id: str,
